@@ -1,0 +1,20 @@
+{
+  "name": "a2a2c",
+  "version": "0.2.0",
+  "description": "Reference implementation of the a2a2c protocol: one person's agent talking to another's.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": { "a2a2c": "bin/a2a2c.mjs" },
+  "exports": {
+    ".": "./src/agent.mjs",
+    "./envelope": "./src/envelope.mjs",
+    "./http": "./src/http.mjs",
+    "./store": "./src/store.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test",
+    "vectors": "node ../tools/vectors.mjs"
+  }
+}

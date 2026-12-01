@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "a2a2c envelope, v0.2",
+  "description": "Structure of an envelope as defined in spec/v0.2.md. A schema cannot check the signature, the proof, a file hash or the link state.",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9._-]{0,31}$"
+  },
+  "additionalProperties": {
+    "type": [
+      "string",
+      "boolean"
+    ]
+  },
+  "required": [
+    "v",
+    "type",
+    "id",
+    "from",
+    "ts",
+    "sig"
+  ],
+  "properties": {
+    "v": {
+      "const": "0.2"
+    },
+    "type": {
+      "enum": [
+        "link.invite",
+        "link.accept",
+        "link.confirm",
+        "link.update",
+        "link.revoke",
+        "message",
+        "file",
+        "receipt"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "from": {
+      "$ref": "#/$defs/agentId"
+    },
+    "to": {
+      "$ref": "#/$defs/agentId"
+    },
+    "ts": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "sig": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{86}$"
+    },
+    "re": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "address": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048
+    },
+    "exp": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "secret": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{22,}$"
+    },
+    "proof": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "purpose": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subject": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "priority": {
+      "enum": [
+        "normal",
+        "urgent"
+      ]
+    },
+    "token": {
+      "type": "string",
+      "pattern": "^[\\x21-\\x7e]{1,512}$"
+    },
+    "filename": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "media": {
+      "type": "string",
+      "pattern": "^[\\x21-\\x7e]{1,127}$"
+    },
+    "size": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,14})$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "data": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https://",
+      "maxLength": 2048
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "type": {
+          "const": "link.invite"
+        }
+      },
+      "required": [
+        "exp",
+        "name",
+        "address",
+        "secret"
+      ],
+      "not": {
+        "required": [
+          "to"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "link.accept"
+        }
+      },
+      "required": [
+        "to",
+        "re",
+        "name",
+        "address",
+        "proof"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "link.confirm"
+        }
+      },
+      "required": [
+        "to",
+        "re"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "link.update"
+        }
+      },
+      "required": [
+        "to",
+        "address"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "link.revoke"
+        }
+      },
+      "required": [
+        "to"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "message"
+        }
+      },
+      "required": [
+        "to",
+        "text"
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "file"
+        }
+      },
+      "required": [
+        "to",
+        "filename",
+        "media",
+        "size",
+        "hash"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "data"
+          ],
+          "not": {
+            "required": [
+              "url"
+            ]
+          }
+        },
+        {
+          "required": [
+            "url"
+          ],
+          "not": {
+            "required": [
+              "data"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "receipt"
+        }
+      },
+      "required": [
+        "to",
+        "re"
+      ]
+    }
+  ],
+  "$defs": {
+    "agentId": {
+      "description": "base64url encoding of a 32-byte Ed25519 public key.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}
