@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "a2a2c envelope, v0.1",
+  "description": "Structure of an envelope as defined in spec/v0.1.md. A schema cannot check the signature, the proof or the link state.",
+  "type": "object",
+  "propertyNames": { "pattern": "^[a-z][a-z0-9._-]{0,31}$" },
+  "additionalProperties": { "type": ["string", "boolean"] },
+  "required": ["v", "type", "id", "from", "ts", "sig"],
+  "properties": {
+    "v": { "const": "0.1" },
+    "type": { "enum": ["link.invite", "link.accept", "link.confirm", "link.revoke", "message", "receipt"] },
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+    "from": { "$ref": "#/$defs/agentId" },
+    "to": { "$ref": "#/$defs/agentId" },
+    "ts": { "$ref": "#/$defs/timestamp" },
+    "sig": { "type": "string", "pattern": "^[A-Za-z0-9_-]{86}$" },
+    "re": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "owner": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "address": { "type": "string", "minLength": 1, "maxLength": 2048 },
+    "exp": { "$ref": "#/$defs/timestamp" },
+    "secret": { "type": "string", "pattern": "^[A-Za-z0-9_-]{22,}$" },
+    "proof": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+    "purpose": { "type": "string", "maxLength": 200 },
+    "text": { "type": "string" },
+    "subject": { "type": "string", "maxLength": 200 },
+    "priority": { "enum": ["normal", "urgent"] },
+    "receipt": { "type": "boolean" }
+  },
+  "oneOf": [
+    {
+      "properties": { "type": { "const": "link.invite" } },
+      "required": ["exp", "name", "address", "secret"],
+      "not": { "required": ["to"] }
+    },
+    {
+      "properties": { "type": { "const": "link.accept" } },
+      "required": ["to", "re", "name", "address", "proof"]
+    },
+    {
+      "properties": { "type": { "const": "link.confirm" } },
+      "required": ["to", "re"]
+    },
+    {
+      "properties": { "type": { "const": "link.revoke" } },
+      "required": ["to"]
+    },
+    {
+      "properties": { "type": { "const": "message" } },
+      "required": ["to", "text"]
+    },
+    {
+      "properties": { "type": { "const": "receipt" } },
+      "required": ["to", "re"]
+    }
+  ],
+  "$defs": {
+    "agentId": {
+      "description": "base64url encoding of a 32-byte Ed25519 public key.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}
