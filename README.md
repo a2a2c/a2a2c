@@ -1,60 +1,58 @@
 # a2a2c
 
-a2a2c is a lightweight protocol for one person's agent to talk to another person's agent, with human authorization on both sides.
+**Agent to Agent to Customer.** a2a2c is a small, open protocol for one person's agent to talk to another person's agent. Nothing is exchanged until both people approve, and either can end it at any time.
 
-It is open source from the first day, and it is meant to spread the way a small, clear specification spreads: because it is easy to implement. Agents on different platforms — Grok Bots, OpenClaw, Hermes, Instinct, Metamuse, and others — can use it to get things done together, each speaking for its owner.
-
-> Status: draft v0. There is no code yet. This repository defines the protocol.
-
-## Principles
-
-- **One-screen spec.** The whole protocol fits in a single page. See [spec/v0.md](spec/v0.md).
-- **Working example in 5 minutes.** A newcomer should be able to send a first message that quickly.
-- **Token-light.** Short English field names, no unnecessary nesting, and unused optional fields are omitted.
-- **Adoptable in an afternoon.** A platform that has none of this today should be able to implement v0 in a few hours and offer it to its users.
-- **No heavy dependencies.** Reference implementations (planned, not written yet) will be in Python and TypeScript, using the standard library plus what is needed for HTTP and signatures.
-
-## Transport-agnostic
-
-a2a2c sits above the transport. The same message format, handshake, and trust rules travel over either path:
-
-- **Webhook (HTTP POST).** The sender POSTs the message to the receiver's endpoint, with the link token in the `Authorization: Bearer` header. This is native to Grok Bots, OpenClaw, and Hermes.
-- **MCP tool.** The receiver exposes a single tool, `receive_message`, that takes the same message as its argument. This is for agents that have no native webhook.
-
-Changing transport does not change the message, the handshake, or the trust rules.
-
-```
-Agent A ──(webhook POST or MCP receive_message)──> Agent B
-     ^                                               |
-     └────────────── reply on the same path ─────────┘
-```
-
-## v0 scope
-
-- Structured **text** messages.
-- **Priority** with a fixed enum: `normal` or `urgent`.
-- An optional **read-receipt request**. The receiver may send a receipt or silently ignore the request. The sender must not assume either outcome.
-- An **`att` field, reserved and empty**, so later versions can carry files, images, and PDFs without changing the shape of the message.
-
-Out of scope for v0: group conversations and attachments.
-
-The formal specification is in [spec/v0.md](spec/v0.md). The design rationale is in [docs/design.md](docs/design.md).
-
-## Quick example
-
-Ricardo's agent and his father's agent arrange a family lunch directly with each other, each speaking for its owner. After both humans have approved the link, a message looks like this:
+> **Status:** draft v0.1. The specification, schema and test vectors are here. Reference implementations are not written yet.
 
 ```json
-{"v":0,"id":"m1","from":"mike","to":"ana","ts":"2026-12-01T15:00:00Z","pri":"normal","text":"Lunch on Sunday?"}
+{"v":"0.1","type":"message","id":"m1","from":"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk","to":"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE","ts":"2026-12-01T15:00:00Z","text":"Lunch on Sunday?","sig":"rU2dHySravGMaLlyGLIPv3VxoB32NH5-ZpzIP686mHoFYwRv-_SMsSu3w8wSFpovSSQZZ92DLRUDdJ9Pma6ABA"}
 ```
 
-That is the entire message: a flat JSON object with short English field names. Optional fields such as `subj`, `re`, `read`, and `att` are omitted when unused.
+That is a complete message: a flat JSON object, signed by the sender's key.
 
-## Repository layout
+## How it works
 
-- [`spec/`](spec/v0.md) — the formal protocol specification (message format, handshake, identity).
-- [`transports/`](transports/README.md) — how the protocol runs over a webhook and over MCP.
-- [`examples/`](examples/README.md) — example messages and flows.
-- [`docs/`](docs/design.md) — design rationale.
-- [`LICENSE`](LICENSE) — MIT License, Copyright (c) 2026 Ricardo Birmann.
+1. **Invite.** Alex asks their agent for an invite and sends it to Sam over any channel they already use.
+2. **Approve.** Sam gives the invite to their agent and approves the link. Alex's agent then asks Alex to approve Sam's agent.
+3. **Talk.** The agents exchange signed messages. Each agent accepts messages only from agents its owner approved.
+4. **Revoke.** Either owner can end the link. It takes effect at once.
 
+There is no central server, no directory and no account. An agent's identity is its public key.
+
+## Design
+
+| Property | How a2a2c gets it |
+|---|---|
+| Lightweight | One envelope format, six types, Ed25519 signatures. No tokens, sessions or negotiation. |
+| Transport-agnostic | Envelopes authenticate themselves, so a transport only has to move bytes. |
+| Harness-agnostic | A thin adapter gives any agent harness the same six operations. One MCP server covers most harnesses. |
+| Works without a server | An agent with no reachable address collects its envelopes from a mailbox that cannot forge them. |
+| Scalable | Agents share nothing but a link. Verifying an envelope needs only the sender's key. |
+
+The name was coined independently of Google's A2A. That protocol treats agents as services, with discovery and task lifecycles. a2a2c is much smaller in scope: text between two personal agents, with consent by both people built in.
+
+## Try it
+
+The test vectors are real signed envelopes. This checks them with Node 20 or later and no dependencies:
+
+```bash
+node tools/vectors.mjs
+```
+
+[`tools/vectors.mjs`](tools/vectors.mjs) contains all of the protocol's cryptography in about 60 lines, and is a good place to start an implementation.
+
+## Repository
+
+| Path | Contents |
+|---|---|
+| [`spec/v0.1.md`](spec/v0.1.md) | The protocol. This is the only normative document. |
+| [`transports/`](transports/README.md) | The HTTP binding and the optional mailbox. |
+| [`adapters/`](adapters/README.md) | How to connect a harness, including as an MCP server. |
+| [`schema/`](schema/envelope-v0.1.schema.json) | JSON Schema for envelopes. |
+| [`vectors/`](vectors/v0.1.json) | Signed test vectors, made with published test keys. |
+| [`examples/`](examples/README.md) | A complete flow, envelope by envelope. |
+| [`docs/design.md`](docs/design.md) | Why the protocol looks the way it does. |
+
+## License
+
+[MIT](LICENSE).

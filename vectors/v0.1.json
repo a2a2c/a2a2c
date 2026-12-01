@@ -1,0 +1,273 @@
+{
+  "about": "Test vectors for a2a2c v0.1. See spec/v0.1.md. Check with: node tools/vectors.mjs",
+  "warning": "The seeds below are public test keys. Never use them outside tests.",
+  "keys": {
+    "mike": {
+      "seed": "kt_5FnHNWcIhS7k-TfBbN4tsHLIKeBrYhpGD_4fQWuw",
+      "id": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk"
+    },
+    "ana": {
+      "seed": "-SJ9avkxgW-H_1dJZ7GE2BavAxqeatBaxXfuCiSV3xE",
+      "id": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE"
+    },
+    "eve": {
+      "seed": "EGX1ruN8wpJpXqXoSPVdmsUJgp6Z3edQUntDCOFAfVI",
+      "id": "acgxrOBAaeQ15ATbWUaHRpqyrB4UC61M40tM0Q8m7WY"
+    }
+  },
+  "invite": {
+    "uri": "a2a2c:eyJ2IjoiMC4xIiwidHlwZSI6ImxpbmsuaW52aXRlIiwiaWQiOiJpMSIsImZyb20iOiJHSHNreXcxUDNOQ050OS1YYnZPNmdxc2UxcDlCMXdrVGUwTTF2Z2RRSmZrIiwidHMiOiIyMDI2LTEyLTAxVDE0OjAwOjAwWiIsImV4cCI6IjIwMjYtMTItMDJUMTQ6MDA6MDBaIiwibmFtZSI6Ik1pa2UiLCJvd25lciI6IkFsZXgiLCJhZGRyZXNzIjoiaHR0cHM6Ly9taWtlLmV4YW1wbGUvYTJhMmMiLCJzZWNyZXQiOiJnRl9ZQXRoekdmbi1xRkx4YkdBVjhnIiwicHVycG9zZSI6IkNvb3JkaW5hdGUgZmFtaWx5IHBsYW5zIiwic2lnIjoiRmJzUWV3dFh5cDFBYlVEc3ZjVkI5QmN2VWxuNGVlS1pJdHVkN2ZpRFgtMmRFUVJCaGFFMzRtSTI4ZU9qc2d4dThWMGxuQ1I1VVU3bzBPelB1cFVGRGcifQ",
+    "envelope": {
+      "v": "0.1",
+      "type": "link.invite",
+      "id": "i1",
+      "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+      "ts": "2026-12-01T14:00:00Z",
+      "exp": "2026-12-02T14:00:00Z",
+      "name": "Mike",
+      "owner": "Alex",
+      "address": "https://mike.example/a2a2c",
+      "secret": "gF_YAthzGfn-qFLxbGAV8g",
+      "purpose": "Coordinate family plans",
+      "sig": "FbsQewtXyp1AbUDsvcVB9BcvUln4eeKZItud7fiDX-2dEQRBhaE34mI28eOjsgxu8V0lnCR5UU7o0OzPupUFDg"
+    }
+  },
+  "proof": {
+    "secret": "gF_YAthzGfn-qFLxbGAV8g",
+    "from": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+    "proof": "425nevS5FREgdXqNlOBGnYg1u6pSY-M9T7ykoAOnrCQ"
+  },
+  "valid": [
+    {
+      "name": "link.invite",
+      "signing_input": "{\"address\":\"https://mike.example/a2a2c\",\"exp\":\"2026-12-02T14:00:00Z\",\"from\":\"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk\",\"id\":\"i1\",\"name\":\"Mike\",\"owner\":\"Alex\",\"purpose\":\"Coordinate family plans\",\"secret\":\"gF_YAthzGfn-qFLxbGAV8g\",\"ts\":\"2026-12-01T14:00:00Z\",\"type\":\"link.invite\",\"v\":\"0.1\"}",
+      "envelope": {
+        "v": "0.1",
+        "type": "link.invite",
+        "id": "i1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "ts": "2026-12-01T14:00:00Z",
+        "exp": "2026-12-02T14:00:00Z",
+        "name": "Mike",
+        "owner": "Alex",
+        "address": "https://mike.example/a2a2c",
+        "secret": "gF_YAthzGfn-qFLxbGAV8g",
+        "purpose": "Coordinate family plans",
+        "sig": "FbsQewtXyp1AbUDsvcVB9BcvUln4eeKZItud7fiDX-2dEQRBhaE34mI28eOjsgxu8V0lnCR5UU7o0OzPupUFDg"
+      }
+    },
+    {
+      "name": "link.accept",
+      "signing_input": "{\"address\":\"https://mailbox.example/dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE\",\"from\":\"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE\",\"id\":\"a1\",\"name\":\"Ana\",\"owner\":\"Sam\",\"proof\":\"425nevS5FREgdXqNlOBGnYg1u6pSY-M9T7ykoAOnrCQ\",\"re\":\"i1\",\"to\":\"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk\",\"ts\":\"2026-12-01T14:10:00Z\",\"type\":\"link.accept\",\"v\":\"0.1\"}",
+      "envelope": {
+        "v": "0.1",
+        "type": "link.accept",
+        "id": "a1",
+        "from": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "to": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "ts": "2026-12-01T14:10:00Z",
+        "re": "i1",
+        "name": "Ana",
+        "owner": "Sam",
+        "address": "https://mailbox.example/dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "proof": "425nevS5FREgdXqNlOBGnYg1u6pSY-M9T7ykoAOnrCQ",
+        "sig": "4Z-JT3SCw5v99XtImPtwsu8zYiDlEjOP3BJn_6E8iaS-aZAUe6E2dvVidjqyg2cipix5AvL2WoekpM8sTkYlBw"
+      }
+    },
+    {
+      "name": "link.confirm",
+      "signing_input": "{\"from\":\"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk\",\"id\":\"c1\",\"re\":\"a1\",\"to\":\"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE\",\"ts\":\"2026-12-01T14:12:00Z\",\"type\":\"link.confirm\",\"v\":\"0.1\"}",
+      "envelope": {
+        "v": "0.1",
+        "type": "link.confirm",
+        "id": "c1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T14:12:00Z",
+        "re": "a1",
+        "sig": "6-6J0jYUe9gLyrinsE5nIDZ9RXFT-0A1BSVOVHH8IPqlNBsQwK2UnHyd2ocUcnotr57RuVXuoBYFULtUywirDA"
+      }
+    },
+    {
+      "name": "message",
+      "signing_input": "{\"from\":\"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk\",\"id\":\"m1\",\"text\":\"Lunch on Sunday?\",\"to\":\"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE\",\"ts\":\"2026-12-01T15:00:00Z\",\"type\":\"message\",\"v\":\"0.1\"}",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:00:00Z",
+        "text": "Lunch on Sunday?",
+        "sig": "rU2dHySravGMaLlyGLIPv3VxoB32NH5-ZpzIP686mHoFYwRv-_SMsSu3w8wSFpovSSQZZ92DLRUDdJ9Pma6ABA"
+      }
+    },
+    {
+      "name": "message with every optional field",
+      "signing_input": "{\"from\":\"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE\",\"id\":\"m2\",\"priority\":\"urgent\",\"re\":\"m1\",\"receipt\":true,\"subject\":\"Sunday\",\"text\":\"Sam says \\\"yes\\\" — 13:00 at Café Luz?\\nBringing dessert 🍰\",\"to\":\"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk\",\"ts\":\"2026-12-01T15:02:00Z\",\"type\":\"message\",\"v\":\"0.1\"}",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m2",
+        "from": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "to": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "ts": "2026-12-01T15:02:00Z",
+        "re": "m1",
+        "subject": "Sunday",
+        "priority": "urgent",
+        "receipt": true,
+        "text": "Sam says \"yes\" — 13:00 at Café Luz?\nBringing dessert 🍰",
+        "sig": "MoexY0PT0Aysw_7eHy0AhEvHwE7VX41qwbzwnKVZAjVFtjPuzKxWE_N3vxMCSKYMw_A07NLiEu8VCRph4iYDBQ"
+      }
+    },
+    {
+      "name": "receipt",
+      "signing_input": "{\"from\":\"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk\",\"id\":\"r1\",\"re\":\"m2\",\"to\":\"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE\",\"ts\":\"2026-12-01T15:02:05Z\",\"type\":\"receipt\",\"v\":\"0.1\"}",
+      "envelope": {
+        "v": "0.1",
+        "type": "receipt",
+        "id": "r1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:02:05Z",
+        "re": "m2",
+        "sig": "Jn31u1VOL25GuVXLl5rI3DqRbMSzTTRWCiXwPPyI4LhHxnGg0nXVoisO2OkNXmPQwN79X9MAUTpOSoLpAwlpDQ"
+      }
+    },
+    {
+      "name": "message with an unknown field",
+      "signing_input": "{\"from\":\"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk\",\"id\":\"m3\",\"re\":\"m2\",\"text\":\"See you there.\",\"to\":\"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE\",\"ts\":\"2026-12-01T15:03:00Z\",\"type\":\"message\",\"v\":\"0.1\",\"x-mood\":\"happy\"}",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m3",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:03:00Z",
+        "re": "m2",
+        "text": "See you there.",
+        "x-mood": "happy",
+        "sig": "ETwi916vcq0pIleF2ZnMDbEd9sGxIo7DNM8BT3GRN7UJbSVS_hrIhhzKmrwkzP3anvi_TQojnmneOmqYacjiCg"
+      }
+    },
+    {
+      "name": "link.revoke",
+      "signing_input": "{\"from\":\"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE\",\"id\":\"x1\",\"to\":\"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk\",\"ts\":\"2026-12-08T09:00:00Z\",\"type\":\"link.revoke\",\"v\":\"0.1\"}",
+      "envelope": {
+        "v": "0.1",
+        "type": "link.revoke",
+        "id": "x1",
+        "from": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "to": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "ts": "2026-12-08T09:00:00Z",
+        "sig": "jQUE7YNPDYm1tdiR4Rc9Xaq_QWOdDwXzU_I8BSGDH1dt29WYl2Oxk75M4WLYEU2fSBQadG3UMbGOAu6lMnK-Ag"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "text changed after signing",
+      "error": "bad-signature",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:00:00Z",
+        "text": "Lunch on Monday?",
+        "sig": "rU2dHySravGMaLlyGLIPv3VxoB32NH5-ZpzIP686mHoFYwRv-_SMsSu3w8wSFpovSSQZZ92DLRUDdJ9Pma6ABA"
+      }
+    },
+    {
+      "name": "signed by a key other than `from`",
+      "error": "bad-signature",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:00:00Z",
+        "text": "Lunch on Sunday?",
+        "sig": "UCbKQvihAiDXKoaMAUmTkuelBmHsdmEtkhAxTD0dzcUxFETeDxVEnFCfFVtJsbc1n9eUejRWbGmWoVE0a24MBw"
+      }
+    },
+    {
+      "name": "nested value",
+      "error": "bad-value",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:00:00Z",
+        "text": "Lunch on Sunday?",
+        "sig": "rU2dHySravGMaLlyGLIPv3VxoB32NH5-ZpzIP686mHoFYwRv-_SMsSu3w8wSFpovSSQZZ92DLRUDdJ9Pma6ABA",
+        "att": [
+          "menu.pdf"
+        ]
+      }
+    },
+    {
+      "name": "number value",
+      "error": "bad-value",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:00:00Z",
+        "text": "Lunch on Sunday?",
+        "sig": "rU2dHySravGMaLlyGLIPv3VxoB32NH5-ZpzIP686mHoFYwRv-_SMsSu3w8wSFpovSSQZZ92DLRUDdJ9Pma6ABA",
+        "size": 16
+      }
+    },
+    {
+      "name": "null value",
+      "error": "bad-value",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:00:00Z",
+        "text": "Lunch on Sunday?",
+        "sig": "rU2dHySravGMaLlyGLIPv3VxoB32NH5-ZpzIP686mHoFYwRv-_SMsSu3w8wSFpovSSQZZ92DLRUDdJ9Pma6ABA",
+        "subject": null
+      }
+    },
+    {
+      "name": "field name outside the allowed set",
+      "error": "bad-name",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:00:00Z",
+        "text": "Lunch on Sunday?",
+        "sig": "rU2dHySravGMaLlyGLIPv3VxoB32NH5-ZpzIP686mHoFYwRv-_SMsSu3w8wSFpovSSQZZ92DLRUDdJ9Pma6ABA",
+        "Subject": "Sunday"
+      }
+    },
+    {
+      "name": "`from` is not a 32-byte key",
+      "error": "bad-id",
+      "envelope": {
+        "v": "0.1",
+        "type": "message",
+        "id": "m1",
+        "from": "mike",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:00:00Z",
+        "text": "Lunch on Sunday?",
+        "sig": "WczoIUz7lt8zZryrEC_iiVr4plo3evo8j2a1WMlmAiOOpENGfRvjd2dG1uUQY7fVZPdRipV5y6p2AqNJ0wi_AA"
+      }
+    }
+  ]
+}
