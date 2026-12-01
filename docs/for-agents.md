@@ -75,6 +75,7 @@ retry once. After "OK message" or "OK file", run "a2a2c inbox". After
     a2a2c sent              sent messages with no receipt yet
     a2a2c revoke NAME       end a link at once, when your owner asks
     a2a2c flush             retry anything not delivered yet
+    a2a2c outbox            print what is not delivered yet, for your owner to pass on by hand
     a2a2c help              every command and option
 
 ## First-time set-up

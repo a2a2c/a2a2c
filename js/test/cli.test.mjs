@@ -93,6 +93,11 @@ test('an undeliverable envelope waits in the outbox and is retried', async () =>
   await mike.run('approve', 'Ana');
 
   assert.match((await mike.run('flush')).text, /link\.confirm \S+: not delivered yet, will retry/);
+
+  // With no network path, the owner can carry the envelope to the other agent by hand.
+  const carried = path.join(root, 'carried.json');
+  fs.writeFileSync(carried, (await mike.run('outbox')).text);
+  assert.equal((await ana.run('receive', carried)).text, 'OK link-active from Mike');
 });
 
 test('a delivery token can come from the environment and is offered to the peer', async () => {
