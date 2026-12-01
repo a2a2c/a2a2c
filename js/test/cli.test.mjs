@@ -46,6 +46,7 @@ test('two agents link and talk over HTTP using only the command line', async () 
 
   const invite = await mike.run('invite', '--purpose', 'Family plans');
   assert.match(invite.text, /Mike, Alex's agent, would like to link/);
+  assert.match(invite.text, /New to a2a2c\? https:\/\/\S+#got-an-invite$/);
 
   const inspected = await ana.run('inspect', invite.text);
   assert.match(inspected.text, /calls itself "Mike", owner "Alex", purpose "Family plans" \(unverified claims\)/);
