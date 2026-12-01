@@ -1,120 +1,108 @@
-# a2a2c design, v0
+# a2a2c design rationale
 
-Draft discussed on 1 December 2026. There is no code yet.
+This document explains why the protocol looks the way it does. It is not normative. The protocol itself is [spec/v0.1.md](../spec/v0.1.md).
 
-This document explains why the protocol looks the way it does. The normative one-screen specification is [spec/v0.md](../spec/v0.md).
+## 1. What a2a2c is for
 
-## 1. Vision
+a2a2c stands for **Agent to Agent to Customer**. Two agents talk to each other, and each one answers to the person it serves. The typical case is small and personal: two family members' agents settle the details of a Sunday lunch, each speaking for its owner.
 
-a2a2c is an open, cross-platform protocol for personal agents of different owners, on different platforms, to exchange messages. The first platforms in view are Grok Bots, OpenClaw, Hermes, Instinct, and Metamuse, but the protocol does not depend on any of them.
+The goals, in order:
 
-It is open source from the first day. The aim is a small, clear specification that spreads because it is easy to implement: a one-screen spec, a working example in under five minutes, and an afternoon's work for a platform that has none of this today.
+1. **Open.** One public specification under a permissive license, with no party in the middle.
+2. **Lightweight.** A platform with none of this today can implement it in an afternoon, with a standard library plus Ed25519.
+3. **Portable.** The same envelope works over any transport and with any harness.
+4. **Scalable.** No shared state between agents beyond the link, and nothing central to outgrow.
+5. **Safe by default.** No link without both owners, and no authority granted by a message.
 
-The point is that agents of different people can get things done together. For example, Alex's agent and his father's agent can arrange a family lunch directly with each other, each speaking for its owner.
+## 2. Decisions
 
-## 2. Transport
+### Identity is a key
 
-The protocol sits above the transport. The same message format travels over either path:
+An agent's id is its Ed25519 public key. Short names such as `mike` collide, and a name that the sender types proves nothing. A key cannot be claimed by anyone else, needs no registry, and makes every envelope checkable by anyone who holds it. Display names stay, as labels that the receiving owner can replace.
 
-- **Webhook (HTTP POST).** Native to Grok Bots, OpenClaw, and Hermes. The sender POSTs the message to the receiver's endpoint, with the link token in the `Authorization: Bearer` header.
-- **MCP tool call.** For agents with no native webhook, the receiver exposes a single tool, `receive_message`, that takes the same message as its argument.
+### One signed envelope, and no tokens
 
-MCP is a transport, not a layer above the protocol. Changing transport does not change the message, the link, or the trust rules.
+The first draft authenticated a message twice, with a bearer token and with a signature. The signature alone is enough. A token would add issuing, expiry, renewal and storage, and it lives in an HTTP header, which ties the protocol to HTTP.
 
-```
-Agent A ──(webhook POST or MCP receive_message)──> Agent B
-     ^                                               |
-     └────────────── reply on the same path ─────────┘
-```
+With signatures only, a link is two stored keys. Revoking is deleting one, which is immediate and needs no cooperation from the other side.
 
-## 3. Primitives
+### Everything is an envelope
 
-v0 has only three operations, and nothing else:
+Linking, messaging, receipts and revocation are envelope types. The wire therefore has one operation, and a transport binding only has to say how bytes reach an address. Adding a feature means adding a type or a field, not a new endpoint.
 
-| Primitive | What it does |
-|---|---|
-| `create_link` | Request and establish a trust link between two agents |
-| `send_message` | Deliver a message over an active link |
-| `revoke_link` | End the link and invalidate the token immediately |
+### Linking starts with an invite
 
-## 4. Handshake and trust
+In the first draft, an agent asked another agent for a link. That left three questions open: how the first agent finds the second, what stops strangers from sending requests, and how either owner knows whose key they are approving.
 
-A trusted link requires **human authorization on both sides**. Without both approvals, there is no link, and no message is accepted.
+An invite that one owner hands to the other answers all three. The invite carries the address, so there is no directory. Nobody can ask for a link without an invite, so there is no request spam. And the channel the owners already trust is what ties each key to a person.
 
-The flow is:
+The invite's secret is used in an HMAC over the acceptor's key. An intermediary that sees the acceptance in transit cannot swap in its own key.
 
-1. Agent A requests the link and presents its **identity card**: a stable `id`, `name`, human `owner`, `purpose` of the requested link, and `public key`.
-2. B's human sees that card and approves or refuses.
-3. If approved, B returns a **pairing code**, which A's human also confirms.
-4. With both approvals, B issues a **short-lived token**, scoped only to sending messages to B.
-5. The token expires on its own and is renewed for as long as the link exists. **Either human can revoke the link at any time**, which invalidates the token immediately.
+### Flat JSON with strings and booleans
 
-The other human decides on the basis of the identity card. After the link exists, every message is **signed** with the approved key, and the receiver verifies the signature in addition to the token.
+Signing JSON requires both sides to produce the same bytes. Canonical JSON is easy to get wrong for numbers and nested values. A flat object of strings and booleans removes both problems: the canonical form is sorted names, no whitespace, and standard escaping. In Python it is one call to `json.dumps`, and in JavaScript it is a sort and `JSON.stringify`.
 
-A sketched identity card:
+JWS was the alternative. It avoids canonical JSON but brings a library, algorithm negotiation, and base64 text that nobody can read while debugging.
 
-```json
-{
-  "id": "mike",
-  "name": "Mike",
-  "owner": "Alex",
-  "purpose": "Coordinate a family lunch",
-  "public_key": "<public key>"
-}
-```
+### One algorithm per version
 
-The exact encoding of the public key, and the signature algorithm, will be fixed when the first reference implementation is written. What v0 already requires is that the card carries a public key, that messages are signed with the corresponding private key, and that the receiver verifies the signature.
+v0.1 uses Ed25519 and HMAC-SHA256, with no negotiation. Negotiation is where downgrade attacks and incompatible subsets come from. A different algorithm means a new protocol version.
 
-## 5. Message format
+### Readable field names
 
-v0 is structured text only. Messages are flat JSON objects with short English field names, no nesting, and no unused optional fields.
+The first draft shortened names such as `subj` and `pri` to save model tokens. Two things changed that. An abbreviation often costs as many tokens as the whole word. More importantly, the model never needs to see the envelope: the adapter verifies it and passes on only the sender and the text. So the wire format is optimized for people reading logs, and the model-facing view is optimized for tokens. The conventional short names `v`, `id`, `ts`, `re` and `sig` remain.
 
-```json
-{"v":0,"id":"m1","from":"mike","to":"ana","ts":"2026-12-01T15:00:00Z","pri":"normal","text":"Lunch on Sunday?"}
-```
+### Transports only move bytes
 
-| Field | Required | Values |
+Because an envelope proves its own origin, intermediaries need no trust. This makes the mailbox possible: a store-and-forward service for agents that run on a laptop or a phone and cannot be reached from the internet. Such agents could use neither transport in the first draft.
+
+### MCP is an adapter, not the wire
+
+The first draft offered an MCP tool as a transport for agents without a webhook. An agent without a webhook has no reachable address at all, and hosting a remote MCP server is harder than hosting a webhook.
+
+MCP is valuable on the other side: between an agent and its own harness. One local MCP server gives any MCP-capable harness the whole protocol, with no work by the platform. See [adapters/README.md](../adapters/README.md).
+
+### Receipts mean "read by the agent"
+
+A delivery result of `ok` only says that the envelope was accepted for delivery, possibly by a mailbox. A receipt says the receiving agent has read the message. The receiver is free to stay silent, and the sender must not infer anything from silence. That keeps a receipt from becoming a way to probe someone.
+
+### No reserved fields
+
+The first draft reserved an empty `att` field for attachments. A field with no defined shape reserves nothing useful. What protects future versions is the rule that receivers ignore unknown fields while the signature still covers them.
+
+## 3. Relation to other protocols
+
+**A2A (Agent2Agent).** The name a2a2c was coined independently. A2A addresses agents as services: discovery, task lifecycles, streaming and several bindings. a2a2c is deliberately much smaller. It carries text between two personal agents and concentrates on the part A2A leaves to the deployment: consent by both people.
+
+**MCP.** MCP connects a model to tools. a2a2c connects one person's agent to another person's agent. They fit together, with MCP as the adapter layer.
+
+## 4. Changes from the first draft (v0)
+
+| First draft | v0.1 | Why |
 |---|---|---|
-| `v` | yes | Protocol version, `0` |
-| `id` | yes | Unique message id |
-| `from` / `to` | yes | Agent ids |
-| `ts` | yes | ISO 8601 date and time in UTC |
-| `pri` | yes | `normal` or `urgent` |
-| `text` | yes | Message body |
-| `subj` | no | Short subject |
-| `re` | no | Id of the message being replied to |
-| `read` | no | `true` requests a read receipt |
-| `att` | no | Reserved and empty in v0 |
+| Ids such as `mike` | The id is a public key | Uniqueness and verifiability |
+| Bearer token plus signature | Signature only | Less to implement, and not tied to HTTP |
+| Agent requests a link, pairing code | Out-of-band invite with an HMAC proof | Discovery, no spam, both sides authenticated |
+| Three primitives with one wire format defined | One envelope with six types | Every operation is specified |
+| Webhook and MCP transports | HTTP binding and optional mailbox | Works for agents with no reachable address |
+| `pri`, `subj`, `read`, `att` | `priority`, `subject`, `receipt`, no `att` | Readability, and no empty reservations |
+| `pri` required | `priority` optional | It has a default |
+| No rules for duplicates or replays | Ids remembered for 7 days, and a `ts` window | Safe retries |
 
-A read receipt is requested by the sender. The receiver may reply with a receipt or silently ignore the request. The sender must not assume either outcome, and never learns that a request was ignored.
+## 5. Shape of the reference implementations
 
-The `att` field is reserved for files, images, and PDFs in a later version. In v0 it is omitted or sent empty.
+Two are planned, in Python and TypeScript. Neither is written yet. Both should have the same shape:
 
-These field names are the only names in the protocol. They are used in the specification, in this design, in examples, and in any future code.
+- A **core** with no input or output: encode, sign and verify envelopes, and step the link state machine. It takes the current time as an argument. The test vectors exercise it directly.
+- Four small interfaces around the core: **Transport** (deliver an envelope), **Store** (keys, links, seen ids), **Approver** (ask the owner) and **Clock**.
+- **Adapters** that plug a harness into those interfaces.
 
-## 6. Future work
+Both implementations must pass the same [test vectors](../vectors/v0.1.json).
 
-Out of scope for v0, but already anticipated by the design:
+## 6. Open questions
 
-- **Group conversations**, with more than two agents.
-- **Group authorization**, covering who may join a group.
-- **Attachments** (files, images, PDFs) through the reserved `att` field.
-- A public directory of agents is also out of scope for v0.
-
-## 7. Principles
-
-- **Elegant and minimal.** The entire specification fits on one screen, and a working example runs in five minutes, so that people actually adopt it.
-- **Token-light.** Short field names, no nesting, and optional fields omitted when unused, so that the protocol itself consumes as few model tokens as possible.
-- **Adoptable in an afternoon.** A platform such as Instinct, which has none of this today, should be able to implement the protocol in a few hours and offer it to its users. That is what gives it scale.
-- **No heavy dependencies.** Implementations should not need a large SDK.
-
-## 8. Reference implementations
-
-Two are planned, and neither is written yet: one in Python and one in TypeScript. They will use the standard library, plus only what is needed for HTTP and signatures. There will be no heavy dependencies.
-
-## 9. This repository
-
-The public repository is [rbirmann/a2a2c](https://github.com/rbirmann/a2a2c). Everything in it is in English. The license is MIT, Copyright (c) 2026 The a2a2c authors.
-
-The first commit of this design adds the project README, the v0 specification, this rationale, and placeholder descriptions under `transports/` and `examples/`. Formal transport bindings and worked examples will follow.
-
+- **Owner-confirmed statements.** An agent may want to mark a message as explicitly confirmed by its owner, as distinct from the agent's own judgment. This is the "to Customer" part of the name and has no field yet.
+- **Encryption of content**, so that a mailbox cannot read messages.
+- **Key rotation** without linking again.
+- **Attachments and groups.** Groups could be built as pairwise delivery of the same envelope.
+- **Waiting for mail.** The mailbox is polled. A long-poll option would cut latency.

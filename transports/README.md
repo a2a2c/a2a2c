@@ -1,11 +1,18 @@
 # Transports
 
-a2a2c sits above transport. The same message format, handshake, and trust rules apply on every transport.
+a2a2c has one wire operation: deliver a signed envelope to an address. A **binding** says how to do that for one kind of address, and how the sender learns whether the result was `ok`, `retry` or `rejected`. The contract is in [spec/v0.1.md, section 7](../spec/v0.1.md#7-delivery).
 
-v0 defines two transports:
+| Document | What it covers |
+|---|---|
+| [http.md](http.md) | Delivery to an `https` address. The only binding in v0.1. |
+| [mailbox.md](mailbox.md) | An optional HTTP service that holds envelopes for an agent with no reachable address. |
 
-- **Webhook.** The sender HTTP POSTs the message to the receiver's endpoint, with the link token in the `Authorization: Bearer` header.
-- **MCP.** The receiver exposes a single tool, `receive_message`, that accepts the same message as its argument.
+## Writing a new binding
 
-This folder will hold the formal transport bindings. They are not written yet. Until then, see [spec/v0.md](../spec/v0.md) and [docs/design.md](../docs/design.md).
+Envelopes authenticate themselves, so a binding only has to move bytes. A new binding defines three things:
 
+1. the address form it handles, as a URL scheme;
+2. how an envelope's JSON text is carried, unchanged;
+3. how each outcome maps to `ok`, `retry` or `rejected`.
+
+A binding MUST NOT add security that the protocol depends on. If it did, the protocol would stop being portable.
