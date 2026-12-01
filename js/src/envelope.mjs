@@ -119,7 +119,8 @@ export function signingInput(envelope) {
 /** Checks 1 to 3 of spec section 7.2: a valid envelope, a known version, the right fields. */
 export function checkStructure(envelope) {
   signingInput(envelope);
-  if (envelope.v !== VERSION) fail('unsupported-version', String(envelope.v));
+  if (typeof envelope.v !== 'string') fail('bad-envelope', 'field "v"');
+  if (envelope.v !== VERSION) fail('unsupported-version', envelope.v);
 
   const type = TYPES[envelope.type];
   if (!type) fail('bad-envelope', `type "${envelope.type}"`);
