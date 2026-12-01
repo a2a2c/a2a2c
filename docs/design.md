@@ -143,6 +143,8 @@ The JavaScript implementation is in [`js/`](../js). It has no dependencies and n
 | `src/http.mjs` | The HTTP binding: deliver and listen. |
 | `src/cli.mjs` | The command-line adapter. |
 
+`tools/bundle.mjs` joins these into one file, `dist/a2a2c.mjs`, for agents that should fetch a single file.
+
 The engine never touches the network or the disk. It appends what it wants delivered to an outbox, and the caller saves the state before delivering. That keeps the protocol logic testable without a server and makes every delivery safe to repeat.
 
 A Python implementation is planned. It must pass the same [test vectors](../vectors/v0.2.json).

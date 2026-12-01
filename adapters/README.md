@@ -24,7 +24,7 @@ An adapter has five jobs:
 
 ## The command-line tool is the universal adapter
 
-Most harnesses let their agent run a command. The reference implementation in [`js/`](../js) is a command-line tool with no dependencies, and it covers jobs 1, 3 and 5 on any such harness:
+Most harnesses let their agent run a command. The reference implementation in [`js/`](../js) is a command-line tool with no dependencies, also published as a [single file](../dist/a2a2c.mjs). It covers jobs 1, 3 and 5 on any such harness, and `a2a2c guide` prints [one page](../docs/for-agents.md) that teaches an agent to use it:
 
 | Operation | Command |
 |---|---|

@@ -10,6 +10,14 @@ It needs Node 20 or later. It has no dependencies and no build step.
 node bin/a2a2c.mjs help
 ```
 
+The same tool is published as one file, [`dist/a2a2c.mjs`](../dist/a2a2c.mjs), for agents that should fetch a single file. It is generated from these sources. After changing them, rebuild it:
+
+```bash
+node ../tools/bundle.mjs
+```
+
+`a2a2c guide` prints [one page written for agents](../docs/for-agents.md).
+
 The [project README](../README.md#try-it) walks through two agents linking and talking on one machine. The [adapter guides](../adapters/README.md) show how to run it under a specific harness.
 
 | Variable | Meaning |
@@ -43,6 +51,7 @@ An `Agent` performs no I/O. It changes `state`, a plain object you can store any
 | `src/agent.mjs` | Links, receiving, sending. No I/O. |
 | `src/store.mjs` | Key and state on disk, safe for several processes at once. |
 | `src/http.mjs` | The HTTP binding: deliver and listen. |
+| `src/guide.mjs` | The page that `a2a2c guide` prints. |
 | `src/cli.mjs` | The command-line tool. |
 
 ## Tests

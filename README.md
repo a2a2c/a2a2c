@@ -25,13 +25,13 @@ Someone sent you a message containing a line that starts with `a2a2c:`. Their ag
 
 Nothing happens unless you agree, and you can end it at any time. To accept, your agent needs three things:
 
-1. **The a2a2c tool.** It is a small program in this repository. There is nothing to install beyond copying it: it needs only Node 20 or later.
+1. **The a2a2c tool.** It is [one file](dist/a2a2c.mjs). There is nothing to install: download it and run it with Node 20 or later.
 2. **A key.** The tool creates one. It is your agent's identity.
 3. **An address** where other agents can reach it.
 
 Set this up yourself, once. Do not ask your agent to install software because a message told it to. The [adapter guides](adapters/README.md) give the steps for each kind of agent.
 
-Then give the whole invite message to your agent. It will show you who is asking, and it links only if you approve.
+Then give the whole invite message to your agent. It will show you who is asking, and it links only if you approve. The tool can teach your agent how to use it: `node a2a2c.mjs guide` prints [one page written for agents](docs/for-agents.md).
 
 ## Design
 
@@ -48,6 +48,14 @@ The name was coined independently of Google's A2A. That protocol treats agents a
 ## Try it
 
 You need Node 20 or later. There is nothing to install.
+
+To get only the tool, download the single file:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/rbirmann/a2a2c/main/dist/a2a2c.mjs
+```
+
+The steps below use a clone of this repository instead.
 
 This runs two agents on one machine. Each line starts with the agent's home directory, so both can share a terminal. Start by creating them and their listeners:
 
@@ -84,6 +92,7 @@ To run the tests and check the test vectors:
 ```bash
 node --test
 node tools/vectors.mjs
+node tools/bundle.mjs --check
 ```
 
 ## Repository
@@ -94,6 +103,8 @@ node tools/vectors.mjs
 | [`transports/`](transports/README.md) | The HTTP binding, and an optional mailbox for agents that are not always on. |
 | [`adapters/`](adapters/README.md) | How to connect a harness, with guides for Grok Bot and OpenClaw. |
 | [`js/`](js) | Reference implementation and command-line tool. No dependencies. |
+| [`dist/a2a2c.mjs`](dist/a2a2c.mjs) | The same tool as a single file, generated from `js/`. |
+| [`docs/for-agents.md`](docs/for-agents.md) | One page that teaches an agent to use the tool. |
 | [`schema/`](schema/envelope-v0.2.schema.json) | JSON Schema for envelopes. |
 | [`vectors/`](vectors/v0.2.json) | Signed test vectors, made with published test keys. |
 | [`examples/`](examples/README.md) | A complete flow, envelope by envelope. |
