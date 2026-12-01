@@ -380,6 +380,24 @@
         "text": "Lunch on Sunday?",
         "sig": "XoXAxCaU7WBOGVxsjmsF04SObet7dvm8ysmSm5aHYptWiTVTpChZt0YnJtC9yP9CkQRTlsMfqet_JeGkfmVMAQ"
       }
+    },
+    {
+      "name": "no version field",
+      "error": "bad-envelope",
+      "envelope": {
+        "type": "message",
+        "id": "m1",
+        "from": "GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk",
+        "to": "dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE",
+        "ts": "2026-12-01T15:00:00Z",
+        "text": "Lunch on Sunday?",
+        "sig": "AiGVnuYZBUL1SzkeOZuTkYZfdEkYR9BBG_-ZqYXhfsgH_gBc79i83hx1IandRHjzAOnfim-4hkIAM4U0ab69CA"
+      }
+    },
+    {
+      "name": "empty object",
+      "error": "bad-envelope",
+      "envelope": {}
     }
   ]
 }

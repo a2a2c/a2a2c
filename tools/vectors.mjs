@@ -85,6 +85,8 @@ function generate() {
     { name: 'unknown type', error: 'bad-envelope', envelope: resigned({ ...message, type: 'poke' }) },
     { name: 'file with both data and url', error: 'bad-envelope', envelope: resigned({ ...file, url: 'https://files.example/x' }, 'ana') },
     { name: 'version this implementation does not support', error: 'unsupported-version', envelope: resigned({ ...message, v: '9.0' }) },
+    { name: 'no version field', error: 'bad-envelope', envelope: resigned(without(message, 'v')) },
+    { name: 'empty object', error: 'bad-envelope', envelope: {} },
   ];
 
   return {
