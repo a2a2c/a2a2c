@@ -6,6 +6,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { Agent, UsageError, inviteMessage } from './agent.mjs';
 import { EnvelopeError, unb64u } from './envelope.mjs';
+import { GUIDE } from './guide.mjs';
 import { deliver, serve } from './http.mjs';
 import { Store } from './store.mjs';
 
@@ -15,6 +16,7 @@ Set-up
   init --name NAME --address URL [--owner NAME] [--token T]
   set  [--name N] [--owner N] [--address URL] [--token T] [--receipts on|off] [--about URL]
   id                              print this agent's id
+  guide                           one page for an agent on how to use this tool
 
 Linking
   invite [--purpose TEXT] [--days N] [--address URL] [--token T]
@@ -70,6 +72,7 @@ export async function main(argv, { env = process.env, out = console.log, readInp
   try {
     const { values: options, positionals: [command, ...args] } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
     if (!command || options.help || command === 'help') return out(USAGE) ?? 0;
+    if (command === 'guide') return out(GUIDE.trimEnd()) ?? 0;
     const run = commands[command];
     if (!run) throw new UsageError(`Unknown command "${command}". Run "a2a2c help".`);
     options.token ??= tokenFromEnvironment(options['token-env'], env);
