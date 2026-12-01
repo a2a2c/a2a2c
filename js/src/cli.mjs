@@ -39,6 +39,7 @@ Delivery
   receive [FILE]                  check and store one envelope (default: standard input)
   serve [--port N] [--host H] [--on-receive COMMAND]
   flush                           retry envelopes that could not be delivered
+  outbox                          print undelivered envelopes, to carry to the other agent by hand
 
 AGENT is a label, a name, or the start of an id. INVITE may be the whole forwarded message.
 Wherever --token T is accepted, --token-env NAME reads the token from that environment variable.
@@ -269,6 +270,12 @@ const commands = {
   async flush(context) {
     const lines = await flush(context);
     for (const line of lines.length ? lines : ['Nothing is waiting to be delivered.']) context.out(line);
+  },
+
+  async outbox({ store, out }) {
+    const waiting = await store.transaction((state) => state.outbox.map(({ envelope }) => envelope));
+    if (!waiting.length) return void out('Nothing is waiting to be delivered.');
+    for (const envelope of waiting) out(JSON.stringify(envelope));
   },
 
   async serve(context) {

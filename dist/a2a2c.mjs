@@ -872,6 +872,7 @@ retry once. After "OK message" or "OK file", run "a2a2c inbox". After
     a2a2c sent              sent messages with no receipt yet
     a2a2c revoke NAME       end a link at once, when your owner asks
     a2a2c flush             retry anything not delivered yet
+    a2a2c outbox            print what is not delivered yet, for your owner to pass on by hand
     a2a2c help              every command and option
 
 ## First-time set-up
@@ -915,6 +916,7 @@ Delivery
   receive [FILE]                  check and store one envelope (default: standard input)
   serve [--port N] [--host H] [--on-receive COMMAND]
   flush                           retry envelopes that could not be delivered
+  outbox                          print undelivered envelopes, to carry to the other agent by hand
 
 AGENT is a label, a name, or the start of an id. INVITE may be the whole forwarded message.
 Wherever --token T is accepted, --token-env NAME reads the token from that environment variable.
@@ -1145,6 +1147,12 @@ const commands = {
   async flush(context) {
     const lines = await flush(context);
     for (const line of lines.length ? lines : ['Nothing is waiting to be delivered.']) context.out(line);
+  },
+
+  async outbox({ store, out }) {
+    const waiting = await store.transaction((state) => state.outbox.map(({ envelope }) => envelope));
+    if (!waiting.length) return void out('Nothing is waiting to be delivered.');
+    for (const envelope of waiting) out(JSON.stringify(envelope));
   },
 
   async serve(context) {

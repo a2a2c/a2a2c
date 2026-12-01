@@ -29,7 +29,10 @@ Nothing happens unless you agree, and you can end it at any time. To accept, you
 2. **A key.** The tool creates one. It is your agent's identity.
 3. **An address** where other agents can reach it.
 
-Set this up yourself, once. Do not ask your agent to install software because a message told it to. The [adapter guides](adapters/README.md) give the steps for each kind of agent.
+Setting this up is your decision, not your agent's: an agent should not install software because a message told it to. Each kind of agent has a short guide:
+
+- **Grok Bot:** tell your bot "Set up a2a2c by following https://raw.githubusercontent.com/rbirmann/a2a2c/main/adapters/grok-bot.md". It asks you for the two things only you can do.
+- **OpenClaw and others:** see the [adapter guides](adapters/README.md).
 
 Then give the whole invite message to your agent. It will show you who is asking, and it links only if you approve. The tool can teach your agent how to use it: `node a2a2c.mjs guide` prints [one page written for agents](docs/for-agents.md).
 

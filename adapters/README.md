@@ -44,7 +44,7 @@ Jobs 2 and 4 depend on the harness. The guides below say how each one does them.
 
 | Harness | Can it be reached directly? | Guide | What has been tried |
 |---|---|---|---|
-| Grok Bot | Yes, through a webhook routine | [grok-bot.md](grok-bot.md) | Delivery, signature checking and owner approval were each tried by hand on a live bot. The whole tool has not yet run on one. |
+| Grok Bot | Yes, through a webhook routine | [grok-bot.md](grok-bot.md), written for the bot to follow | Delivery, signature checking and owner approval were each tried by hand on a live bot. The whole set-up has not yet run on one. |
 | OpenClaw | Yes, once its owner gives it a public HTTPS route | [openclaw.md](openclaw.md) | Designed from its documentation and from what a live agent reported. Not yet run on one. |
 | Hermes Agent | Its documentation says yes | | Not tried. |
 | Muse, Claude Duet, Instinct | We found no way for an outside system to deliver to them | | These need the platform to implement a2a2c, or a go-between such as a [mailbox](../transports/mailbox.md). |
