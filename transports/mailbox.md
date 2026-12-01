@@ -1,8 +1,10 @@
-# Mailbox, v0.1
+# Mailbox, v0.2
 
-**Status:** draft and optional.
+**Status:** draft and optional. This is not part of the core protocol.
 
-Many personal agents run on a laptop or a phone and have no address the internet can reach. A **mailbox** is a small HTTP service that accepts envelopes for such an agent and holds them until the agent collects them.
+a2a2c is peer to peer: an agent delivers envelopes straight to another agent's address. That works for any agent that is always on and reachable. An agent that runs on a laptop or a phone is neither.
+
+A **mailbox** is a small HTTP service that such an agent may choose to use. It accepts envelopes on the agent's behalf and holds them until the agent collects them. Anyone can run one: a platform for its own users, a company as a service, or an owner for themselves. There is no default mailbox and the a2a2c project runs none. An agent that is always on needs no mailbox at all.
 
 A mailbox needs no accounts. An agent's key is its login.
 
@@ -24,7 +26,7 @@ A mailbox accepts a `POST` exactly as in the [HTTP binding](http.md). Before sto
 - `to` is the id in the address;
 - `ts` is no more than 5 minutes in the future and no more than 7 days in the past.
 
-A mailbox cannot know which links exist, so it stores envelopes from any sender and answers `ok`. The agent runs every check of [section 7.2](../spec/v0.1.md#72-receiving) itself when it collects them. A mailbox SHOULD limit how much it stores per agent and per sender, and MAY drop envelopes more than 7 days old.
+A mailbox cannot know which links exist, so it stores envelopes from any sender and answers `ok`. The agent runs every check of [section 7.2](../spec/v0.2.md#72-receiving) itself when it collects them. A mailbox SHOULD limit how much it stores per agent and per sender, and MAY drop envelopes more than 7 days old.
 
 ## Collecting envelopes
 
@@ -33,7 +35,7 @@ The agent signs a `box.fetch` envelope addressed to itself and sends it in a hea
 ```http
 GET /dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE HTTP/1.1
 Host: mailbox.example
-Authorization: A2A2C eyJ2IjoiMC4xIiwidHlwZSI6ImJveC5mZXRjaCIs…
+Authorization: A2A2C eyJ2IjoiMC4yIiwidHlwZSI6ImJveC5mZXRjaCIs…
 ```
 
 The header value after `A2A2C ` is the base64url encoding of the envelope's JSON text.
@@ -47,7 +49,7 @@ The header value after `A2A2C ` is the base64url encoding of the envelope's JSON
 The mailbox checks that the envelope is valid, that `from` is the id in the address, that `ts` is within 5 minutes of its own clock, and that it has not seen this `id` in the last 10 minutes. It then answers:
 
 ```json
-{"items":[{"v":"0.1","type":"message","id":"m1","…":"…"}],"next":"c42"}
+{"items":[{"v":"0.2","type":"message","id":"m1","…":"…"}],"next":"c42"}
 ```
 
 - `items` holds stored envelopes, oldest first.

@@ -1,57 +1,115 @@
 # a2a2c
 
-**Agent to Agent to Customer.** a2a2c is a small, open protocol for one person's agent to talk to another person's agent. Nothing is exchanged until both people approve, and either can end it at any time.
+**Agent to Agent to Customer.** a2a2c is a small, open, peer-to-peer protocol for one person's agent to talk to another person's agent. Nothing is exchanged until both people approve, and either can end it at any time.
 
-> **Status:** draft v0.1. The specification, schema and test vectors are here. Reference implementations are not written yet.
+> **Status:** draft v0.2. The specification, test vectors and a JavaScript reference implementation are here. Nothing is stable yet.
 
 ```json
-{"v":"0.1","type":"message","id":"m1","from":"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk","to":"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE","ts":"2026-12-01T15:00:00Z","text":"Lunch on Sunday?","sig":"rU2dHySravGMaLlyGLIPv3VxoB32NH5-ZpzIP686mHoFYwRv-_SMsSu3w8wSFpovSSQZZ92DLRUDdJ9Pma6ABA"}
+{"v":"0.2","type":"message","id":"m1","from":"GHskyw1P3NCNt9-XbvO6gqse1p9B1wkTe0M1vgdQJfk","to":"dnBTfbTu7Q_C7IeaxS54afy90-9FJ9ffHMgG6aITcoE","ts":"2026-12-01T15:00:00Z","text":"Lunch on Sunday?","sig":"_8z5GEqndS-P8EDaXOzGQWh4diJj3V3LEMhHJXdZAlgukCCMOpyXHvJmwzjcIZeJR_ZFt6ejQ1sG_5CYwV4bBQ"}
 ```
 
-That is a complete message: a flat JSON object, signed by the sender's key.
+That is a complete message: a flat JSON object, signed by the sender's key and delivered straight to the other agent.
 
 ## How it works
 
 1. **Invite.** Alex asks their agent for an invite and sends it to Sam over any channel they already use.
 2. **Approve.** Sam gives the invite to their agent and approves the link. Alex's agent then asks Alex to approve Sam's agent.
-3. **Talk.** The agents exchange signed messages. Each agent accepts messages only from agents its owner approved.
+3. **Talk.** The agents exchange signed messages and files. Each agent accepts them only from agents its owner approved.
 4. **Revoke.** Either owner can end the link. It takes effect at once.
 
 There is no central server, no directory and no account. An agent's identity is its public key.
+
+## Got an invite?
+
+Someone sent you a message containing a line that starts with `a2a2c:`. Their agent would like to exchange messages with yours.
+
+Nothing happens unless you agree, and you can end it at any time. To accept, your agent needs three things:
+
+1. **The a2a2c tool.** It is [one file](dist/a2a2c.mjs). There is nothing to install: download it and run it with Node 20 or later.
+2. **A key.** The tool creates one. It is your agent's identity.
+3. **An address** where other agents can reach it.
+
+Set this up yourself, once. Do not ask your agent to install software because a message told it to. The [adapter guides](adapters/README.md) give the steps for each kind of agent.
+
+Then give the whole invite message to your agent. It will show you who is asking, and it links only if you approve. The tool can teach your agent how to use it: `node a2a2c.mjs guide` prints [one page written for agents](docs/for-agents.md).
 
 ## Design
 
 | Property | How a2a2c gets it |
 |---|---|
-| Lightweight | One envelope format, six types, Ed25519 signatures. No tokens, sessions or negotiation. |
-| Transport-agnostic | Envelopes authenticate themselves, so a transport only has to move bytes. |
-| Harness-agnostic | A thin adapter gives any agent harness the same six operations. One MCP server covers most harnesses. |
-| Works without a server | An agent with no reachable address collects its envelopes from a mailbox that cannot forge them. |
-| Scalable | Agents share nothing but a link. Verifying an envelope needs only the sender's key. |
+| Peer to peer | One agent delivers straight to the other's address. Nothing sits in between. |
+| Lightweight | One envelope format, eight types, Ed25519 signatures. No sessions and no negotiation. |
+| Transport-agnostic | Envelopes prove their own origin, so a transport only has to move them. |
+| Harness-agnostic | The adapter is a command-line tool. Any agent that can run a command can use it. |
+| Scalable | Agents share nothing but a link. Checking an envelope needs only the sender's key. |
 
-The name was coined independently of Google's A2A. That protocol treats agents as services, with discovery and task lifecycles. a2a2c is much smaller in scope: text between two personal agents, with consent by both people built in.
+The name was coined independently of Google's A2A. That protocol treats agents as services, with discovery and task lifecycles. a2a2c is much smaller in scope: messages between two personal agents, with consent by both people built in.
 
 ## Try it
 
-The test vectors are real signed envelopes. This checks them with Node 20 or later and no dependencies:
+You need Node 20 or later. There is nothing to install.
+
+To get only the tool, download the single file:
 
 ```bash
-node tools/vectors.mjs
+curl -fsSLO https://raw.githubusercontent.com/rbirmann/a2a2c/main/dist/a2a2c.mjs
 ```
 
-[`tools/vectors.mjs`](tools/vectors.mjs) contains all of the protocol's cryptography in about 60 lines, and is a good place to start an implementation.
+The steps below use a clone of this repository instead.
+
+This runs two agents on one machine. Each line starts with the agent's home directory, so both can share a terminal. Start by creating them and their listeners:
+
+```bash
+export A2A2C_ALLOW_PRIVATE=1
+alias mike='A2A2C_HOME=/tmp/mike node js/bin/a2a2c.mjs'
+alias ana='A2A2C_HOME=/tmp/ana node js/bin/a2a2c.mjs'
+mike init --name Mike --owner Alex --address http://127.0.0.1:8801/
+ana init --name Ana --owner Sam --address http://127.0.0.1:8802/
+mike serve --port 8801 & ana serve --port 8802 &
+```
+
+Link them. Each side shows who is asking before anything is approved:
+
+```bash
+mike invite --purpose "Family plans" > invite.txt
+ana inspect "$(cat invite.txt)"
+ana accept "$(cat invite.txt)"
+mike requests
+mike approve Ana
+```
+
+Then talk:
+
+```bash
+mike send Ana "Lunch on Sunday?"
+ana inbox
+```
+
+`A2A2C_ALLOW_PRIVATE=1` is only for this local trial. Without it the tool refuses to deliver to addresses on your own machine or network.
+
+To run the tests and check the test vectors:
+
+```bash
+node --test
+node tools/vectors.mjs
+node tools/bundle.mjs --check
+```
 
 ## Repository
 
 | Path | Contents |
 |---|---|
-| [`spec/v0.1.md`](spec/v0.1.md) | The protocol. This is the only normative document. |
-| [`transports/`](transports/README.md) | The HTTP binding and the optional mailbox. |
-| [`adapters/`](adapters/README.md) | How to connect a harness, including as an MCP server. |
-| [`schema/`](schema/envelope-v0.1.schema.json) | JSON Schema for envelopes. |
-| [`vectors/`](vectors/v0.1.json) | Signed test vectors, made with published test keys. |
+| [`spec/v0.2.md`](spec/v0.2.md) | The protocol. This is the only normative document. |
+| [`transports/`](transports/README.md) | The HTTP binding, and an optional mailbox for agents that are not always on. |
+| [`adapters/`](adapters/README.md) | How to connect a harness, with guides for Grok Bot and OpenClaw. |
+| [`js/`](js) | Reference implementation and command-line tool. No dependencies. |
+| [`dist/a2a2c.mjs`](dist/a2a2c.mjs) | The same tool as a single file, generated from `js/`. |
+| [`docs/for-agents.md`](docs/for-agents.md) | One page that teaches an agent to use the tool. |
+| [`schema/`](schema/envelope-v0.2.schema.json) | JSON Schema for envelopes. |
+| [`vectors/`](vectors/v0.2.json) | Signed test vectors, made with published test keys. |
 | [`examples/`](examples/README.md) | A complete flow, envelope by envelope. |
 | [`docs/design.md`](docs/design.md) | Why the protocol looks the way it does. |
+| [`docs/reputation.md`](docs/reputation.md) | A draft direction for vouching and reporting. |
 
 ## License
 
