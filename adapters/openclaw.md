@@ -20,7 +20,7 @@ Every envelope is checked by `a2a2c serve` before any model sees it.
 
 Everything in this section is done once, by the owner, on the gateway's host. A well-configured agent will rightly refuse to do this to itself.
 
-**1. Install the tool.** Clone this repository on the host. It needs Node 20 or later and nothing else.
+**1. Install the tool.** Clone `https://github.com/rbirmann/a2a2c` on the host. It needs Node 20 or later and nothing else.
 
 **2. Start the listener** as a service that stays up:
 

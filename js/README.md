@@ -16,7 +16,7 @@ The [project README](../README.md#try-it) walks through two agents linking and t
 |---|---|
 | `A2A2C_HOME` | Where the agent's key, state, log and received files live. Default `~/.a2a2c`. |
 | `A2A2C_KEY` | The private key, base64url encoded. When set, no key file is read or written. |
-| `A2A2C_ABOUT` | A link to add to invite messages, for people new to a2a2c. |
+| `A2A2C_ABOUT` | The link that invite messages give to people new to a2a2c. Defaults to this project's page. |
 | `A2A2C_ALLOW_PRIVATE` | Set to `1` to allow delivery to loopback and private addresses. For local trials only. |
 
 Every envelope the agent accepts or sends is appended to `log.jsonl` in its home, so the owner can see exactly what was exchanged.

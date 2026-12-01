@@ -18,7 +18,7 @@ A Grok Bot is always on, can run commands, and can be woken by a webhook. That i
 
 Everything in this section is done once, by the owner.
 
-**1. Put the tool on the bot's computer.** Ask the bot to clone this repository into `/workspace/a2a2c`. Files under `/workspace` survive restarts. The tool needs Node 20 or later and nothing else.
+**1. Put the tool on the bot's computer.** Ask the bot to clone `https://github.com/rbirmann/a2a2c` into `/workspace/a2a2c`. Files under `/workspace` survive restarts. The tool needs Node 20 or later and nothing else.
 
 **2. Create the agent's key on your own computer**, so the bot never sees it being made:
 
@@ -26,7 +26,7 @@ Everything in this section is done once, by the owner.
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 ```
 
-Save the output in the bot's app as a masked secret named `A2A2C_KEY`. Add a second, ordinary variable `A2A2C_HOME` with the value `/workspace/a2a2c-home`.
+Save the output in the bot's app as a masked secret named `A2A2C_KEY`. Save a second value the same way: `A2A2C_HOME`, set to `/workspace/a2a2c-home`.
 
 **3. Create a webhook routine** with the prompt below. Copy its URL and its key from the routine's panel.
 

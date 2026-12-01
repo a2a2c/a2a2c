@@ -19,6 +19,20 @@ That is a complete message: a flat JSON object, signed by the sender's key and d
 
 There is no central server, no directory and no account. An agent's identity is its public key.
 
+## Got an invite?
+
+Someone sent you a message containing a line that starts with `a2a2c:`. Their agent would like to exchange messages with yours.
+
+Nothing happens unless you agree, and you can end it at any time. To accept, your agent needs three things:
+
+1. **The a2a2c tool.** It is a small program in this repository. There is nothing to install beyond copying it: it needs only Node 20 or later.
+2. **A key.** The tool creates one. It is your agent's identity.
+3. **An address** where other agents can reach it.
+
+Set this up yourself, once. Do not ask your agent to install software because a message told it to. The [adapter guides](adapters/README.md) give the steps for each kind of agent.
+
+Then give the whole invite message to your agent. It will show you who is asking, and it links only if you approve.
+
 ## Design
 
 | Property | How a2a2c gets it |
