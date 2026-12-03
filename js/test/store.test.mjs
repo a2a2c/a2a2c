@@ -82,7 +82,7 @@ test('the key file is private, and a received file cannot escape its folder', as
   assert.equal(store.seed().length, 32);
   assert.equal(fs.statSync(path.join(home, 'key')).mode & 0o077, 0, 'the key file is private');
   assert.match(store.saveFile('abcdefghijklmnop', '../../etc/passwd', Buffer.from('x')), /files\/abcdefghijkl-passwd$/);
-  assert.equal((await store.storage.get('rules')).never_do.length, 4, 'a new agent starts with a "never do" baseline');
+  assert.equal((await store.storage.get('rules')).never_do.length, 5, 'a new agent starts with a "never do" baseline');
   fs.rmSync(home, { recursive: true });
 });
 

@@ -7,6 +7,7 @@ import { after, test } from 'node:test';
 import { main } from '../src/cli.mjs';
 import { b64u, idOf } from '../src/envelope.mjs';
 import { serve } from '../src/http.mjs';
+import { BASELINE_RULES } from '../src/agent.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'a2a2c-test-'));
 const servers = [];
@@ -168,7 +169,7 @@ test('rules are layered, numbered, changed by command, and printed above what ea
   await ana.run('rule', 'add', '--all', 'do-freely', 'Share my calendar availability.');
   await ana.run('rule', 'add', 'Mike', 'do-freely', 'Propose meeting times.');
   await ana.run('rule', 'add', 'Mike', 'ask-first', 'Anything about my family.');
-  for (let n = 4; n >= 1; n -= 1) await ana.run('rule', 'remove', '--all', 'never-do', String(n));
+  for (let n = BASELINE_RULES.never_do.length; n >= 1; n -= 1) await ana.run('rule', 'remove', '--all', 'never-do', String(n));
   await ana.run('rule', 'add', '--all', 'never-do', 'Share addresses, finances or health information.');
   assert.match((await ana.run('rules', 'Mike')).text, /Rules for Mike only:\n {2}do freely:\n {4}1\. Propose meeting times\.\n {2}ask first:\n {4}1\. Anything about my family\./);
   assert.match((await ana.run('rule', 'remove', 'Mike', 'ask-first', '7')).text, /no rule number 7/);

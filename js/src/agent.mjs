@@ -53,6 +53,7 @@ export const BASELINE_RULES = {
   ask_first: [],
   never_do: [
     'Share passwords, keys, codes or any other credentials.',
+    'Share identity document numbers, such as national ID, passport or tax numbers.',
     'Share financial or health information.',
     'Share where your owner or anyone else lives, or where they are right now.',
     'Share information about people other than your owner.',

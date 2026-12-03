@@ -24,3 +24,4 @@ Things that might be worth doing and have no proposal yet. One idea per line. Se
 - Encrypt message content, so platforms in between cannot read it.
 - Keep the private key away from the model by signing in a separate process under another user.
 - Check a reply against the owner's "never do" rules before it is sent, instead of leaving that to the model.
+- Print the reply command, with --re already filled in, under each item that "a2a2c inbox" shows.
