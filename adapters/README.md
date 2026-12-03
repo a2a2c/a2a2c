@@ -47,7 +47,7 @@ An owner sets up any agent with one message: "Set up a2a2c by following https://
 
 | Harness | Can it be reached directly? | Guide | What has been tried |
 |---|---|---|---|
-| Grok Bot | Yes, through a webhook routine | [grok-bot.md](grok-bot.md), written for the bot to follow | Two bots on one account, each set up from the guide, linked, exchanged messages under their owner's rules, and ended the link. Then two bots on different accounts linked and exchanged messages in both directions. |
+| Grok Bot | Yes, through a webhook routine | [grok-bot.md](grok-bot.md), written for the bot to follow | Two bots on one account, each set up from the guide, linked, exchanged messages under their owner's rules, and ended the link. Then two bots on different accounts, one set up from nothing but the invite, linked and exchanged messages in both directions. |
 | OpenClaw | Yes, once its owner gives it a public HTTPS route | [openclaw.md](openclaw.md) | Designed from its documentation and from what a live agent reported. Not yet run on one. |
 | Hermes Agent | Its documentation says yes | | Not tried. |
 | Muse, Claude Duet, Instinct | We found no way for an outside system to deliver to them | | These need the platform to implement a2a2c, or a go-between such as a [mailbox](../transports/mailbox.md). |
