@@ -175,7 +175,8 @@ async function receiveOne({ store }, envelope) {
   const outcome = await inTransaction(store, (agent) => agent.receive(envelope));
   if (outcome.event !== 'duplicate') store.log('received', envelope, outcome);
   if (outcome.result !== 'ok') return { outcome, line: `REJECTED ${outcome.reason}` };
-  const who = plain(outcome.label ?? outcome.peer);
+  // Quoted, because a name may be one the peer chose. The words before it stay fixed.
+  const who = `"${plain(outcome.label ?? outcome.peer).replaceAll('"', "'")}"`;
   const hint = { 'link-request': '. Waiting for the owner: see "a2a2c requests"', message: '. Read it with "a2a2c inbox"', file: '. Read it with "a2a2c inbox"' };
   return { outcome, line: `OK ${outcome.event} from ${who}${hint[outcome.event] ?? ''}` };
 }
@@ -203,10 +204,13 @@ function printRules(out, heading, rules) {
   }
 }
 
-/** The rules for one sender, as printed above what it sent. Anything not listed is "ask first". */
-function rulesAbove(out, label, rules) {
+/**
+ * The rules for one sender, as printed above what it sent. Anything not listed is "ask first".
+ * The header names nobody: a label may come from the peer, and this line speaks for the owner.
+ */
+function rulesAbove(out, rules) {
   const line = (list, extra = []) => [...rules[list], ...extra].map(plain).join(' | ') || '(nothing)';
-  out(`Your owner's rules for ${plain(label)}:`);
+  out('Your owner\'s rules for the sender of the items below:');
   out(`  do freely: ${line('do_freely')}`);
   out(`  ask first: ${line('ask_first', ['Anything not listed here.'])}`);
   out(`  never do:  ${line('never_do')}`);
@@ -269,7 +273,7 @@ const commands = {
 
   async approve(context) {
     const link = await withAgent(context, (agent) => agent.approve(context.args[0]));
-    context.out(`Linked with ${plain(link.label)}.`);
+    context.out(`Linked with "${plain(link.label)}".`);
   },
 
   async refuse(context) {
@@ -292,7 +296,7 @@ const commands = {
 
   async revoke(context) {
     const link = await withAgent(context, (agent) => agent.revoke(context.args[0]));
-    context.out(`The link with ${plain(link.label)} is revoked.`);
+    context.out(`The link with "${plain(link.label)}" is revoked.`);
   },
 
   async rules(context) {
@@ -347,7 +351,7 @@ const commands = {
     out(`${items.length} new. ${UNTRUSTED}`);
     for (const [sender, applied] of rules) {
       const own = items.filter(({ peer }) => peer === sender);
-      rulesAbove(out, own[0].from, applied);
+      rulesAbove(out, applied);
       for (const { peer, kind, data, ...item } of own) {
         const saved = data === undefined ? {} : { path: store.saveFile(item.hash, item.filename, unb64u(data)) };
         out(JSON.stringify({ ...(kind === 'file' && { kind }), ...item, ...saved }));
