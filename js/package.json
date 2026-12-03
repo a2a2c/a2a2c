@@ -10,6 +10,7 @@
     ".": "./src/agent.mjs",
     "./envelope": "./src/envelope.mjs",
     "./http": "./src/http.mjs",
+    "./storage": "./src/storage.mjs",
     "./store": "./src/store.mjs"
   },
   "engines": { "node": ">=20" },

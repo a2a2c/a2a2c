@@ -1,19 +1,183 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { test } from 'node:test';
+import { main } from '../src/cli.mjs';
+import { b64u, idOf, sign, timestamp } from '../src/envelope.mjs';
+import { FileStorage, MemoryStorage } from '../src/storage.mjs';
 import { Store } from '../src/store.mjs';
 
-test('processes sharing one home take turns, and no change is lost', async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'a2a2c-store-'));
+const temporaryHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'a2a2c-store-'));
+
+for (const [kind, make] of [['memory', () => new MemoryStorage()], ['files', () => new FileStorage(temporaryHome())]]) {
+  test(`${kind}: keyed records, folders, and transactions that write all or nothing`, async () => {
+    const storage = make();
+    await storage.put('links/A/link', { state: 'active' });
+    await storage.put('links/A/sent/m1', { ts: 'x' });
+    await storage.put('links/B/link', { state: 'revoked' });
+    assert.deepEqual(await storage.list('links'), ['A', 'B']);
+    assert.deepEqual(await storage.list('links/A'), ['link', 'sent']);
+    assert.deepEqual(await storage.list('nothing'), []);
+    assert.equal(await storage.get('links/C/link'), undefined);
+
+    await storage.transaction(async (records) => {
+      await records.put('links/C/link', { state: 'active' });
+      await records.delete('links/B/link');
+      assert.ok((await records.list('links')).includes('C'), 'a transaction sees its own writes');
+      assert.equal(await records.get('links/B/link'), undefined);
+      assert.equal(await storage.get('links/C/link'), undefined, 'others do not, yet');
+    });
+    assert.deepEqual(await storage.list('links'), ['A', 'C'], 'an emptied folder disappears');
+
+    await assert.rejects(storage.transaction(async (records) => {
+      await records.put('links/D/link', {});
+      throw new Error('stop');
+    }), /stop/);
+    assert.equal(await storage.get('links/D/link'), undefined, 'a failed transaction writes nothing');
+
+    const record = await storage.get('links/A/link');
+    record.state = 'changed';
+    assert.equal((await storage.get('links/A/link')).state, 'active', 'a record read is a copy');
+  });
+}
+
+test('a key cannot reach outside the folder', async () => {
+  const storage = new FileStorage(temporaryHome());
+  await assert.rejects(storage.put('../outside', {}), /Bad record key/);
+  await assert.rejects(storage.put('links/../../x/link', {}), /Bad record key/);
+  await storage.put('invites/..', { odd: true });
+  assert.deepEqual(await storage.get('invites/..'), { odd: true }, 'a record named ".." is the file "...json"');
+});
+
+test('two processes writing to one home at the same time lose nothing', async () => {
+  const home = temporaryHome();
+  const storage = new FileStorage(home);
+  await storage.put('counter', { n: 0 });
+  const module = new URL('../src/storage.mjs', import.meta.url).href;
+  const script = `
+    const { FileStorage } = await import(${JSON.stringify(module)});
+    const storage = new FileStorage(process.argv[1]);
+    for (let i = 0; i < 20; i += 1) {
+      await storage.transaction(async (records) => {
+        const counter = await records.get('counter');
+        await records.put('counter', { n: counter.n + 1 });
+        await records.put('items/' + process.pid + '-' + i, { i });
+      });
+    }`;
+  const run = () => promisify(execFile)(process.execPath, ['--input-type=module', '-e', script, home]);
+  await Promise.all([run(), run()]);
+  assert.equal((await storage.get('counter')).n, 40);
+  assert.equal((await storage.list('items')).length, 40);
+  fs.rmSync(home, { recursive: true });
+});
+
+test('the key file is private, and a received file cannot escape its folder', async () => {
+  const home = temporaryHome();
   const store = new Store({ home, env: {} });
-  store.create({ name: 'Mike' });
-  const visit = () => new Store({ home, env: {} }).transaction((state) => { state.visits = (state.visits ?? 0) + 1; });
-  await Promise.all(Array.from({ length: 25 }, visit));
-  assert.equal(await store.transaction((state) => state.visits), 25);
+  await store.create({ name: 'Mike', address: 'https://mike.example/in' });
   assert.equal(store.seed().length, 32);
   assert.equal(fs.statSync(path.join(home, 'key')).mode & 0o077, 0, 'the key file is private');
   assert.match(store.saveFile('abcdefghijklmnop', '../../etc/passwd', Buffer.from('x')), /files\/abcdefghijkl-passwd$/);
+  assert.equal((await store.storage.get('rules')).never_do.length, 4, 'a new agent starts with a "never do" baseline');
+  fs.rmSync(home, { recursive: true });
+});
+
+/** Every file under a folder, with its contents. */
+function snapshot(root) {
+  const files = new Map();
+  const walk = (folder) => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else files.set(path.relative(root, full), fs.readFileSync(full, 'utf8'));
+    }
+  };
+  walk(root);
+  return files;
+}
+
+test('a message for one connection leaves every other connection\'s files untouched', async () => {
+  const root = temporaryHome();
+  const homes = {};
+  const run = (name, ...argv) => main(argv, { env: { A2A2C_HOME: (homes[name] = path.join(root, name)) }, out: () => {}, readInput: () => '' });
+  const carry = async (from, to) => {
+    const lines = [];
+    await main(['outbox'], { env: { A2A2C_HOME: homes[from] }, out: (line) => lines.push(line) });
+    for (const line of lines.filter((each) => each.startsWith('{'))) {
+      fs.writeFileSync(path.join(root, 'envelope.json'), line);
+      await run(to, 'receive', path.join(root, 'envelope.json'));
+    }
+    const store = new Store({ home: homes[from], env: {} });
+    await store.transaction(async (records) => { for (const key of await records.list('outbox')) await records.delete(`outbox/${key}`); });
+  };
+  await run('mike', 'init', '--name', 'Mike', '--address', 'https://mike.example/in');
+  for (const name of ['Ana', 'Bea']) {
+    await run(name, 'init', '--name', name, '--address', `https://${name.toLowerCase()}.example/in`);
+    const invite = [];
+    await main(['invite'], { env: { A2A2C_HOME: homes.mike }, out: (line) => invite.push(line) });
+    await carry('mike', name);
+    await run(name, 'accept', invite.join('\n'));
+    await carry(name, 'mike');
+    await run('mike', 'approve', name);
+    await carry('mike', name);
+  }
+  await run('mike', 'links'); // the daily sweep runs now, not during the receive below
+
+  await run('Ana', 'send', 'Mike', 'Lunch?', '--approved');
+  const before = snapshot(homes.mike);
+  await carry('Ana', 'mike');
+  const after = snapshot(homes.mike);
+
+  const changed = [...after].filter(([file, content]) => before.get(file) !== content).map(([file]) => file);
+  const removed = [...before.keys()].filter((file) => !after.has(file));
+  assert.deepEqual(removed, []);
+  assert.deepEqual(changed.map((file) => file.split(path.sep)[0]).sort(), ['inbox', 'log.jsonl', 'seen']);
+  fs.rmSync(root, { recursive: true });
+});
+
+test('a home written by an earlier version is converted once, and keeps its links, key and unread items', async () => {
+  const home = temporaryHome();
+  const seed = crypto.createHash('sha256').update('old mike').digest();
+  const peerSeed = crypto.createHash('sha256').update('old ana').digest();
+  const peer = idOf(peerSeed);
+  const now = timestamp(new Date());
+  fs.writeFileSync(path.join(home, 'key'), `${b64u(seed)}\n`, { mode: 0o600 });
+  const state = {
+    self: { receipts: false, name: 'Mike', owner: 'Alex', address: 'https://mike.example/in' },
+    invites: { i1: { secret: 's'.repeat(22), exp: now, purpose: 'Family plans', used: true } },
+    requests: {},
+    links: { [peer]: { state: 'active', label: 'Daughter', name: 'Ana', address: 'https://ana.example/in', since: now, updated: now } },
+    seen: { [`${peer} m1`]: now },
+    inbox: [{ kind: 'message', peer, id: 'm1', ts: now, text: 'Lunch on Sunday?' }],
+    sent: { s1: { to: peer, ts: now, confirmed: null } },
+    outbox: [],
+  };
+  fs.writeFileSync(path.join(home, 'state.json'), JSON.stringify(state));
+
+  const lines = [];
+  const run = (...argv) => main(argv, { env: { A2A2C_HOME: home }, out: (line) => lines.push(line) });
+  await run('links');
+  assert.match(lines.join('\n'), new RegExp(`^Daughter {2}active {2}${peer}`));
+  assert.equal(fs.existsSync(path.join(home, 'state.json')), false);
+  assert.equal(fs.existsSync(path.join(home, 'state.json.old')), true, 'the old file is kept');
+
+  lines.length = 0;
+  await run('id');
+  assert.equal(lines[0], idOf(seed), 'the key is the same');
+
+  lines.length = 0;
+  await run('inbox');
+  assert.equal(JSON.parse(lines.at(-1)).text, 'Lunch on Sunday?');
+  assert.match(lines.join('\n'), /Your owner's rules for Daughter:\n {2}do freely: \(nothing\)/);
+
+  const duplicate = sign({ v: '0.2', type: 'message', id: 'm1', from: peer, to: idOf(seed), ts: now, text: 'Lunch on Sunday?' }, peerSeed);
+  fs.writeFileSync(path.join(home, 'again.json'), JSON.stringify(duplicate));
+  lines.length = 0;
+  await run('receive', path.join(home, 'again.json'));
+  assert.equal(lines[0], 'OK duplicate from Daughter', 'the ids it had seen are still known');
   fs.rmSync(home, { recursive: true });
 });
