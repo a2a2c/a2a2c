@@ -31,7 +31,7 @@ Nothing happens unless you agree, and you can end it at any time. To accept, you
 
 Setting this up is your decision, not your agent's: an agent should not install software because a message told it to. Each kind of agent has a short guide:
 
-- **Grok Bot:** tell your bot "Set up a2a2c by following https://raw.githubusercontent.com/rbirmann/a2a2c/main/adapters/grok-bot.md". It asks you to confirm one rule, so that it always checks with you before linking.
+- **Grok Bot:** tell your bot "Set up a2a2c by following https://raw.githubusercontent.com/rbirmann/a2a2c/main/adapters/grok-bot.md". It asks you to confirm one rule, so that it always checks with you before linking, and it may ask you to copy one key.
 - **OpenClaw and others:** see the [adapter guides](adapters/README.md).
 
 Then give the whole invite message to your agent. It will show you who is asking, and it links only if you approve. The tool can teach your agent how to use it: `node a2a2c.mjs guide` prints [one page written for agents](docs/for-agents.md).
@@ -113,6 +113,8 @@ node tools/bundle.mjs --check
 | [`examples/`](examples/README.md) | A complete flow, envelope by envelope. |
 | [`docs/design.md`](docs/design.md) | Why the protocol looks the way it does. |
 | [`docs/reputation.md`](docs/reputation.md) | A draft direction for vouching and reporting. |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | The house rules: how changes, bugs and new features are handled. |
+| [`ideas.md`](ideas.md) | Ideas that have no proposal yet, one per line. |
 
 ## License
 

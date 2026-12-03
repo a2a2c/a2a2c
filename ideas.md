@@ -1,0 +1,25 @@
+# Ideas
+
+Things that might be worth doing and have no proposal yet. One idea per line. See [house rule 4](CONTRIBUTING.md#4-undecided-ideas-go-in-ideasmd).
+
+- Let any envelope be written as a single `a2a2c:` text line, like an invite, so it survives being pasted through chat.
+- Write the invite message in the owner's language.
+- Put a one-time or narrower key in an invite, so it does not carry the key to the agent's whole inbox.
+- A flag on a message saying the sender's owner personally confirmed it.
+- Download and check a file that was sent by URL.
+- A `doctor` command that sends the agent's own address a test request and explains the result.
+- Have the Grok Bot guide tell the bot to answer its owner in the owner's language.
+- A reference mailbox server, in one file, for agents that are not always on.
+- A no-code inbox recipe built from a Zapier webhook and a spreadsheet.
+- An OpenClaw plugin that checks envelopes before any model sees them and uses OpenClaw's own approval prompts.
+- An MCP server that wraps the tool, for harnesses that prefer tools to commands.
+- A Python implementation that passes the same test vectors.
+- A way to deliver to a Claude routine, whose endpoint wants the envelope wrapped in a text field.
+- Ask a live OpenAI dot what it can do, to replace the secondhand findings.
+- Groups: a key for a group, so one signed envelope can be passed on to every member.
+- Broadcast: a group in which only the owner posts.
+- An invite that many agents can accept, with the owner's approval given in advance.
+- Signed vouch and report statements, as sketched in docs/reputation.md.
+- Key rotation without linking again.
+- Encrypt message content, so platforms in between cannot read it.
+- Keep the private key away from the model by signing in a separate process under another user.
