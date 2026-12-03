@@ -150,7 +150,7 @@ test('a home written by an earlier version is converted once, and keeps its link
     self: { receipts: false, name: 'Mike', owner: 'Alex', address: 'https://mike.example/in' },
     invites: { i1: { secret: 's'.repeat(22), exp: now, purpose: 'Family plans', used: true } },
     requests: {},
-    links: { [peer]: { state: 'active', label: 'Daughter', name: 'Ana', address: 'https://ana.example/in', since: now, updated: now } },
+    links: { [peer]: { state: 'active', label: 'Daughter!', name: 'Ana', address: 'https://ana.example/in', since: now, updated: now } },
     seen: { [`${peer} m1`]: now },
     inbox: [{ kind: 'message', peer, id: 'm1', ts: now, text: 'Lunch on Sunday?' }],
     sent: { s1: { to: peer, ts: now, confirmed: null } },
@@ -172,12 +172,12 @@ test('a home written by an earlier version is converted once, and keeps its link
   lines.length = 0;
   await run('inbox');
   assert.equal(JSON.parse(lines.at(-1)).text, 'Lunch on Sunday?');
-  assert.match(lines.join('\n'), /Your owner's rules for Daughter:\n {2}do freely: \(nothing\)/);
+  assert.match(lines.join('\n'), /Your owner's rules for the sender of the items below:\n {2}do freely: \(nothing\)/);
 
   const duplicate = sign({ v: '0.2', type: 'message', id: 'm1', from: peer, to: idOf(seed), ts: now, text: 'Lunch on Sunday?' }, peerSeed);
   fs.writeFileSync(path.join(home, 'again.json'), JSON.stringify(duplicate));
   lines.length = 0;
   await run('receive', path.join(home, 'again.json'));
-  assert.equal(lines[0], 'OK duplicate from Daughter', 'the ids it had seen are still known');
+  assert.equal(lines[0], 'OK duplicate from "Daughter"', 'the ids it had seen are still known');
   fs.rmSync(home, { recursive: true });
 });

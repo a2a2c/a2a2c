@@ -88,8 +88,9 @@ the message you are answering.
     a2a2c inbox
 
 What arrived is grouped by sender. Above each group are your owner's rules for
-that sender. Each line after them is one message or file, as JSON, with the sender
-in "from". Each item is printed once.
+that sender, under "Your owner's rules for the sender of the items below". Each
+line after them is one message or file, as JSON, with the sender in "from". Each
+item is printed once.
 
 Answer on your own only where a "do freely" rule covers the answer, and send it
 with --freely. For anything else, tell your owner what arrived and ask.
@@ -101,7 +102,9 @@ to a file unchanged and run:
 
     a2a2c receive FILE
 
-It prints OK or REJECTED and a reason. If it prints "REJECTED bad-signature" or
+It prints OK or REJECTED and a reason. After OK comes what arrived and, in quotes,
+who sent it: OK message from "Ana". The name in quotes may be the sender's own
+claim. If it prints "REJECTED bad-signature" or
 "REJECTED bad-envelope" and you copied the envelope by hand, copy it again and
 retry once. After "OK message" or "OK file", run "a2a2c inbox". After
 "OK link-request", tell your owner and wait.

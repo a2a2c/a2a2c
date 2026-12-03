@@ -29,6 +29,9 @@ export const RETENTION_MS = 7 * DAY_MS;
 const CLOCK_SKEW_MS = 5 * 60_000;
 const SENT_HISTORY_MS = 30 * DAY_MS;
 const MAX_REQUESTS_PER_INVITE = 3;
+const MAX_RULE_LENGTH = 300;
+const MAX_RULES_PER_LIST = 50;
+const MAX_LABEL_LENGTH = 32;
 
 /** A mistake by the caller, as opposed to a bad envelope from a peer. */
 export class UsageError extends Error {}
@@ -51,10 +54,19 @@ export const BASELINE_RULES = {
   never_do: [
     'Share passwords, keys, codes or any other credentials.',
     'Share financial or health information.',
-    'Share where anyone lives or is.',
-    'Share information about other people.',
+    'Share where your owner or anyone else lives, or where they are right now.',
+    'Share information about people other than your owner.',
   ],
 };
+
+/**
+ * A label safe to print: letters and digits of any script, spaces, ".", "_" and "-", at most
+ * 32 characters. A default label is the name a peer claimed, so nothing else of it survives.
+ */
+export function cleanLabel(wanted, peer) {
+  const kept = String(wanted ?? '').replace(/[^\p{L}\p{N}\s._-]/gu, '').replace(/\s+/g, ' ').trim();
+  return [...kept].slice(0, MAX_LABEL_LENGTH).join('').trim() || `agent-${peer.slice(0, 6)}`;
+}
 
 /** The rules that apply to one connection: the rules for every connection, then its own. */
 const layered = (all = noRules(), own = noRules()) =>
@@ -83,6 +95,9 @@ export async function setUp(storage, self, rules = BASELINE_RULES) {
   await storage.put('self', { receipts: false, ...self });
 }
 
+/** A label with "-2", "-3"... added, still within the length limit. */
+const withSuffix = (base, n) => `${[...base].slice(0, MAX_LABEL_LENGTH - String(n).length - 1).join('')}-${n}`;
+
 /** Converts the single state object kept by earlier versions into records. */
 export async function importState(storage, state) {
   const invites = structuredClone(state.invites ?? {});
@@ -92,9 +107,14 @@ export async function importState(storage, state) {
     if (request.role === 'inviter') invites[request.invite]?.requests.push(peer);
   }
   for (const [id, invite] of Object.entries(invites)) await storage.put(KEY.invite(id), invite);
+  const taken = new Set();
   for (const [peer, link] of Object.entries(state.links ?? {})) {
-    await storage.put(KEY.link(peer), { ...link, rules: noRules() });
-    await storage.put(KEY.label(link.label), { id: peer });
+    const base = cleanLabel(link.label, peer);
+    let label = base;
+    for (let n = 2; taken.has(label.toLowerCase()); n += 1) label = withSuffix(base, n);
+    taken.add(label.toLowerCase());
+    await storage.put(KEY.link(peer), { ...link, label, rules: noRules() });
+    await storage.put(KEY.label(label), { id: peer });
   }
   for (const [id, { to, ts, confirmed }] of Object.entries(state.sent ?? {})) await storage.put(KEY.sent(to, id), { ts, confirmed });
   for (const [key, ts] of Object.entries(state.seen ?? {})) {
@@ -288,8 +308,13 @@ export class Agent {
 
   /** Adds one rule, for one connection or (with no reference) for every connection. */
   async addRule(reference, list, text) {
-    if (!text?.trim()) throw new UsageError('A rule needs some text.');
-    return this.#changeRules(reference, list, (rules) => rules.push(text.trim()));
+    const rule = text?.trim();
+    if (!rule) throw new UsageError('A rule needs some text.');
+    if ([...rule].length > MAX_RULE_LENGTH) throw new UsageError(`A rule can be at most ${MAX_RULE_LENGTH} characters. Split it, or say it more briefly.`);
+    return this.#changeRules(reference, list, (rules) => {
+      if (rules.length >= MAX_RULES_PER_LIST) throw new UsageError(`A list holds at most ${MAX_RULES_PER_LIST} rules. Remove one first.`);
+      rules.push(rule);
+    });
   }
 
   /** Removes one rule by its number in its list, counting from 1. */
@@ -607,9 +632,10 @@ export class Agent {
     return { id, label, state, name, owner };
   }
 
-  /** A label no other link uses, so that a label always points at one peer. */
+  /** A clean label no other link uses, so that a label always points at one peer. */
   async #freeLabel(wanted, peer) {
-    for (let label = wanted, n = 2; ; label = `${wanted}-${n}`, n += 1) {
+    const base = cleanLabel(wanted, peer);
+    for (let label = base, n = 2; ; label = withSuffix(base, n), n += 1) {
       const holder = await this.#db.get(KEY.label(label));
       if (!holder || holder.id === peer) return label;
     }
