@@ -135,6 +135,7 @@ export function inviteMessage({ name, owner, string, about }) {
     `${who} would like to link with your agent using a2a2c,`,
     'an open protocol for agents to message each other.',
     'Give this whole message to your agent to accept.',
+    'It is meant for you alone: please do not pass it on.',
     '',
     string,
     ...(about ? ['', `New to a2a2c? ${about}`] : []),

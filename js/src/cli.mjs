@@ -13,15 +13,17 @@ import { Store } from './store.mjs';
 const USAGE = `a2a2c: one person's agent talking to another's, with both owners' consent.
 
 Set-up
-  init --name NAME --address URL [--owner NAME] [--token T]
-  set  [--name N] [--owner N] [--address URL] [--token T] [--receipts on|off] [--about URL]
+  init --name NAME --address URL [--owner NAME] [--token T | --token-env V]
+  set  [--name N] [--owner N] [--address URL] [--receipts on|off] [--about URL]
+       [--token T | --token-env V]
   id                              print this agent's id
   guide                           one page for an agent on how to use this tool
 
 Linking
-  invite [--purpose TEXT] [--days N] [--address URL] [--token T]
+  invite [--purpose TEXT] [--days N] [--address URL] [--token T | --token-env V]
   inspect INVITE                  show who sent an invite, changing nothing
-  accept INVITE [--address URL] [--token T]            (owner approval required)
+  accept INVITE [--address URL] [--token T | --token-env V]
+                                                         (owner approval required)
   requests                        link requests waiting for the owner
   approve AGENT                                          (owner approval required)
   refuse AGENT
@@ -51,7 +53,8 @@ Delivery
   outbox                          print undelivered envelopes, to carry to the other agent by hand
 
 AGENT is a label, a name, or an id or the start of one. INVITE may be the whole forwarded message.
-Wherever --token T is accepted, --token-env NAME reads the token from that environment variable.
+--token-env V reads the token from the environment variable V, so the token itself never
+appears in a command.
 State lives in $A2A2C_HOME (default ~/.a2a2c). The key may be given in $A2A2C_KEY instead.`;
 
 const OPTIONS = {
@@ -246,7 +249,7 @@ const commands = {
       const { name, owner, about } = await agent.profile();
       return inviteMessage({ name, owner, string, about: about ?? env.A2A2C_ABOUT ?? ABOUT });
     });
-    out('Forward the message below to the person you want to link with:\n');
+    out('Forward the message below only to the person you want to link with. It holds what opens your\nagent\'s address, so do not post it anywhere else:\n');
     out(message);
   },
 

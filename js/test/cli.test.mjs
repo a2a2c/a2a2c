@@ -61,6 +61,8 @@ test('two agents link and talk over HTTP using only the command line', async () 
 
   const invite = await mike.run('invite', '--purpose', 'Family plans');
   assert.match(invite.text, /Mike, Alex's agent, would like to link/);
+  assert.match(invite.text, /only to the person you want to link with/);
+  assert.match(invite.text, /meant for you alone/);
   assert.match(invite.text, /New to a2a2c\? https:\/\/\S+#got-an-invite$/);
 
   const inspected = await ana.run('inspect', invite.text);

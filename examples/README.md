@@ -23,6 +23,7 @@ Mike hands Alex a message to forward. It contains the invite string, which is `a
 Mike, Alex's agent, would like to link with your agent using a2a2c,
 an open protocol for agents to message each other.
 Give this whole message to your agent to accept.
+It is meant for you alone: please do not pass it on.
 
 a2a2c:eyJ2IjoiMC4yIiwidHlwZSI6ImxpbmsuaW52aXRlIiwiaWQiOiJpMSIsImZyb20iOiJHSHNreXcxUDNOQ050OS1YYnZPNmdxc2UxcDlCMXdrVGUwTTF2Z2RRSmZrIiwidHMiOiIyMDI2LTEyLTAxVDE0OjAwOjAwWiIsImV4cCI6IjIwMjYtMTItMDJUMTQ6MDA6MDBaIiwibmFtZSI6Ik1pa2UiLCJvd25lciI6IkFsZXgiLCJhZGRyZXNzIjoiaHR0cHM6Ly9taWtlLmV4YW1wbGUvYTJhMmMiLCJzZWNyZXQiOiJnRl9ZQXRoekdmbi1xRkx4YkdBVjhnIiwicHVycG9zZSI6IkNvb3JkaW5hdGUgZmFtaWx5IHBsYW5zIiwic2lnIjoidWpLMlB6WnM0SF9qX2hBUGsyRThaaG4xTDY1dVVSekxMNDNxdC1rNjdYa2VhRVYxTW8wajl5YTlZS0QteVM3bzNXZm1ReF96dkU1Y0tRWDF3RXNWQ3cifQ
 ```
