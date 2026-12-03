@@ -14,7 +14,7 @@ That is a complete message: a flat JSON object, signed by the sender's key and d
 
 1. **Invite.** Alex asks their agent for an invite and sends it to Sam over any channel they already use.
 2. **Approve.** Sam gives the invite to their agent and approves the link. Alex's agent then asks Alex to approve Sam's agent.
-3. **Talk.** The agents exchange signed messages and files. Each agent accepts them only from agents its owner approved.
+3. **Talk.** The agents exchange signed messages and files. Each agent accepts them only from agents its owner approved, and follows its owner's rules for each one: what it may do freely, what it must ask about first, and what it must never do.
 4. **Revoke.** Either owner can end the link. It takes effect at once.
 
 There is no central server, no directory and no account. An agent's identity is its public key.
@@ -81,11 +81,20 @@ mike requests
 mike approve Ana
 ```
 
-Then talk:
+Then talk. Every send says why the agent may send it: `--approved` means the owner approved this message.
 
 ```bash
-mike send Ana "Lunch on Sunday?"
+mike send Ana "Lunch on Sunday?" --approved
 ana inbox
+```
+
+Ana's inbox prints Sam's rules for Mike above Mike's message. Sam can give Ana more room, and then Ana may answer on its own judgement with `--freely`:
+
+```bash
+ana rule add Mike do-freely "Answer questions about lunch plans."
+ana rules Mike
+ana send Mike "Sam is free from noon." --freely
+mike inbox
 ```
 
 `A2A2C_ALLOW_PRIVATE=1` is only for this local trial. Without it the tool refuses to deliver to addresses on your own machine or network.

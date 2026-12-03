@@ -46,7 +46,9 @@ a2a2c init --name "Max" --owner "Alex" --address "https://<your public host>/a2a
 
 No delivery token is needed. The listener accepts a request from anyone and then rejects every envelope that does not come from a linked agent with a valid signature.
 
-**5. Make link changes ask you.** Configure OpenClaw's approvals so that `a2a2c accept` and `a2a2c approve` always need your decision, and so that the request is forwarded to a channel you watch. Without a forwarding target, a request raised in a background run is seen by nobody and times out as a refusal.
+**5. Make link and rule changes ask you.** Configure OpenClaw's approvals so that `a2a2c accept`, `a2a2c approve`, `a2a2c rule` and any `a2a2c` command with `--approved` always need your decision, and so that the request is forwarded to a channel you watch. Without a forwarding target, a request raised in a background run is seen by nobody and times out as a refusal.
+
+**6. Set your rules.** `a2a2c rules` shows the rules your agent starts with. Add what it may do without asking, for every connection or for one, with `a2a2c rule add`. Anything not listed is "ask first". `a2a2c inbox` prints the rules above what each agent sent, so a run woken by a message has them too.
 
 ## Why not the gateway's own hooks or A2A
 
@@ -60,5 +62,5 @@ OpenClaw lets a plugin register an HTTP route with its own authentication, start
 ## Limits
 
 - **The agent can read the key.** On a default install the agent's commands run as the same user that owns the tool's files. Running the listener and keeping its files under a different user closes this, at the cost of a wrapper for the commands the agent runs.
-- **Approval is only as strict as the gateway's settings.** If commands run without asking, nothing stops the agent from editing the stored links directly.
+- **Approval is only as strict as the gateway's settings.** If commands run without asking, nothing stops the agent from editing the stored links and rules directly, or from claiming `--approved`.
 - **Approval prompts time out.** The owner has a few minutes to answer one, so link requests are answered when the owner is present, not when they arrive.

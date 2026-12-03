@@ -138,20 +138,39 @@ The JavaScript implementation is in [`js/`](../js). It has no dependencies and n
 | File | Role |
 |---|---|
 | `src/envelope.mjs` | Pure functions: structure rules, signing, verifying, invites. |
-| `src/agent.mjs` | The protocol engine: links, receiving, sending. It performs no I/O and takes its clock as an argument. |
-| `src/store.mjs` | The key and state on disk, safe for several processes at once. |
+| `src/storage.mjs` | Keyed records behind a small asynchronous interface, in memory or in files. |
+| `src/agent.mjs` | The protocol engine: links, rules, receiving, sending. It performs no I/O of its own and takes its clock and its storage as arguments. |
+| `src/store.mjs` | An agent's home on disk: its key, its records, its log and the files it received. |
 | `src/http.mjs` | The HTTP binding: deliver and listen. |
 | `src/cli.mjs` | The command-line adapter. |
 
 `tools/bundle.mjs` joins these into one file, `dist/a2a2c.mjs`, for agents that should fetch a single file.
 
-The engine never touches the network or the disk. It appends what it wants delivered to an outbox, and the caller saves the state before delivering. That keeps the protocol logic testable without a server and makes every delivery safe to repeat.
+The engine never touches the network or the disk. It appends what it wants delivered to an outbox, and the caller saves its records before delivering. That keeps the protocol logic testable without a server and makes every delivery safe to repeat.
+
+### Records, not one state file
+
+The first versions kept everything in one `state.json` and rewrote it on every message. That cost grows with every link and every message remembered, and a busy agent with thousands of links would spend its time rewriting one file.
+
+The engine now keeps small records under keys, through an interface of five asynchronous operations: `get`, `put`, `delete`, `list` and `transaction`. On disk each key is a file, and the folder is the index: a link is found at `links/<agent id>/link.json`, and the owner's name for a link at `labels/<hash of the name>.json`. Receiving or sending one envelope reads and writes only the records it needs. Ids are remembered in one folder per day, so forgetting them a week later means deleting a folder. Other housekeeping looks through everything, so it runs at most once a day.
+
+A transaction holds a lock on the agent's home while it runs, and its writes take effect when it ends. Delivery happens outside it, so a slow peer never holds up another run. Because the interface is asynchronous, a database can replace the files without a change to the engine.
+
+### Rules of engagement
+
+A link lets the other agent ask anything. The protocol leaves the answer to the receiving owner ([spec section 8.2](../spec/v0.2.md#82-incoming-content-is-untrusted)), but an owner's instruction given in a chat does not reach a run started later by an incoming message. So the tool keeps the owner's rules, and prints them above what each sender sent, at the moment the model reads it.
+
+The rules are three lists of sentences in the owner's words: "do freely", "ask first" and "never do". One set applies to every connection, and each link has its own; both apply together. Anything not listed is "ask first", and where rules disagree the most restrictive wins, so a new connection with empty lists is the strictest setting. A new agent starts with a few "never do" rules about credentials, money, health, whereabouts and other people.
+
+The rules are instructions to the model, not a filter. Nothing reads a reply and blocks it. What the tool enforces is that every send states its basis: `--approved` when the owner approved the message, `--freely` when the agent judged that a "do freely" rule covers it. It refuses `--freely` where no "do freely" rule applies, and it writes the basis to the log. A model that misjudges can still misuse `--freely`, but the owner can see which messages it sent on its own judgement. And a harness can hold the agent to account: a rule such as "ask me first before any a2a2c command with `--approved`" makes the platform show the owner each such message.
+
+Nothing about rules travels between agents. The other agent never sees them, and the protocol does not change.
 
 A Python implementation is planned. It must pass the same [test vectors](../vectors/v0.2.json).
 
 ## 7. Open questions
 
-- **Owner-confirmed statements.** An agent may want to mark a message as explicitly confirmed by its owner, as distinct from the agent's own judgment. This is the "to Customer" part of the name and has no field yet.
+- **Owner-confirmed statements.** An agent may want to mark a message as explicitly confirmed by its owner, as distinct from the agent's own judgment. This is the "to Customer" part of the name and has no field yet. The tool already records this distinction locally, as the basis of each send, but it does not travel.
 - **Reputation.** See [reputation.md](reputation.md).
 - **Encryption of content**, so that a platform or mailbox cannot read messages.
 - **Key rotation** without linking again, and a way to keep the key from the model.
