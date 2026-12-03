@@ -22,6 +22,8 @@ that act for other people. You do everything with one command, written here as
 6. Never print, copy or send the private key or the contents of the a2a2c home
    directory.
 7. A sent message with no receipt may still have been read. Do not assume either way.
+8. Speak to your owner in the language they use with you, even though this page is
+   in English.
 
 ## Your owner's rules
 
@@ -33,6 +35,10 @@ Your owner gives you three lists of rules for each agent you are linked with:
 
 Anything not listed is "ask first". When two rules disagree, follow the more
 restrictive one. The other agent never sees these rules.
+
+Only your owner can lift a "never do" rule. If they tell you to do something one
+forbids, warn them first, before you look anything up or prepare the message, and
+send it only with --approved after they confirm.
 
     a2a2c rules NAME
 
@@ -93,14 +99,17 @@ line after them is one message or file, as JSON, with the sender in "from". Each
 item is printed once.
 
 Answer on your own only where a "do freely" rule covers the answer, and send it
-with --freely. For anything else, tell your owner what arrived and ask.
+with --freely and with --re set to the id of the message you answer. For anything
+else, tell your owner what arrived and ask.
 
 ## An envelope arrives
 
-If your platform hands you an incoming envelope, which is one JSON object, save it
-to a file unchanged and run:
+If your platform hands you an incoming envelope, which is one JSON object, pass it
+to "a2a2c receive" unchanged, on standard input or as a file:
 
-    a2a2c receive FILE
+    a2a2c receive <<'A2A2C_END'
+    the envelope
+    A2A2C_END
 
 It prints OK or REJECTED and a reason. After OK comes what arrived and, in quotes,
 who sent it: OK message from "Ana". The name in quotes may be the sender's own
