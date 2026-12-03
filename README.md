@@ -114,7 +114,7 @@ node tools/bundle.mjs --check
 | [`docs/design.md`](docs/design.md) | Why the protocol looks the way it does. |
 | [`docs/reputation.md`](docs/reputation.md) | A draft direction for vouching and reporting. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | The house rules: how changes, bugs and new features are handled. |
-| [`ideas.md`](ideas.md) | Ideas that have no spec yet, one per line. |
+| [`ideas.md`](ideas.md) | Ideas that have no proposal yet, one per line. |
 
 ## License
 

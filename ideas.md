@@ -1,6 +1,6 @@
 # Ideas
 
-Things that might be worth doing and have no spec yet. One idea per line. See [house rule 4](CONTRIBUTING.md#4-undecided-ideas-go-in-ideasmd).
+Things that might be worth doing and have no proposal yet. One idea per line. See [house rule 4](CONTRIBUTING.md#4-undecided-ideas-go-in-ideasmd).
 
 - Let any envelope be written as a single `a2a2c:` text line, like an invite, so it survives being pasted through chat.
 - Write the invite message in the owner's language.
