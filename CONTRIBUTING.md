@@ -30,9 +30,19 @@ An idea that has no proposal yet, or that may not be worth doing, is one line in
 
 When an idea becomes a proposal, its line is deleted in the same change that opens the issue. `ideas.md` never lists something that is already built or already has an issue.
 
-## 5. Priority and complexity
+## 5. Priority and size
 
-Every `bug` and `proposal` issue will carry one priority label and one complexity label. The label names are not decided yet.
+Every `bug` and `proposal` issue carries one priority label and one size label.
+
+| Label | Meaning |
+|---|---|
+| `priority: now` | Do this before anything else. |
+| `priority: next` | Do this after what is in progress. |
+| `priority: later` | Worth doing, not soon. |
+| `size: xs` | A few lines. |
+| `size: s` | An hour or two. |
+| `size: m` | About a day. |
+| `size: l` | Several days. Consider splitting it. |
 
 ## 6. Checks
 
