@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { Agent, UsageError, inviteMessage } from './agent.mjs';
+import { Agent, RULE_LISTS, UsageError, inviteMessage } from './agent.mjs';
 import { EnvelopeError, unb64u } from './envelope.mjs';
 import { GUIDE } from './guide.mjs';
 import { deliver, serve } from './http.mjs';
@@ -29,10 +29,19 @@ Linking
   name AGENT LABEL                give a linked agent your own name for it
   revoke AGENT                    end a link at once
 
+Rules of engagement: what the owner lets the agent do, per connection
+  rules [AGENT]                   the rules for every connection, and for AGENT
+  rule add (AGENT | --all) (do-freely | ask-first | never-do) TEXT
+                                                         (owner approval required)
+  rule remove (AGENT | --all) (do-freely | ask-first | never-do) NUMBER
+                                                         (owner approval required)
+
 Messages
-  send AGENT TEXT [--subject S] [--re ID] [--urgent]
-  send-file AGENT PATH [--media TYPE] [--url URL] [--re ID]
-  inbox                           print what arrived, and mark it read
+  send AGENT TEXT (--approved | --freely) [--subject S] [--re ID] [--urgent]
+  send-file AGENT PATH (--approved | --freely) [--media TYPE] [--url URL] [--re ID]
+                                  --approved: the owner approved this message
+                                  --freely: a "do freely" rule for AGENT covers it
+  inbox                           print what arrived, with the owner's rules for each sender
   sent                            sent messages with no receipt yet
 
 Delivery
@@ -41,7 +50,7 @@ Delivery
   flush                           retry envelopes that could not be delivered
   outbox                          print undelivered envelopes, to carry to the other agent by hand
 
-AGENT is a label, a name, or the start of an id. INVITE may be the whole forwarded message.
+AGENT is a label, a name, or an id or the start of one. INVITE may be the whole forwarded message.
 Wherever --token T is accepted, --token-env NAME reads the token from that environment variable.
 State lives in $A2A2C_HOME (default ~/.a2a2c). The key may be given in $A2A2C_KEY instead.`;
 
@@ -50,8 +59,40 @@ const OPTIONS = {
   receipts: { type: 'string' }, about: { type: 'string' }, purpose: { type: 'string' }, days: { type: 'string' },
   subject: { type: 'string' }, re: { type: 'string' }, urgent: { type: 'boolean' }, media: { type: 'string' },
   url: { type: 'string' }, port: { type: 'string' }, host: { type: 'string' }, 'on-receive': { type: 'string' },
-  'token-env': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+  'token-env': { type: 'string' }, approved: { type: 'boolean' }, freely: { type: 'boolean' }, all: { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
 };
+
+const AGENT_ID = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Splits the arguments into options and positionals before node:util parses the options.
+ * An agent id is base64url, so it can start with "-" or "--", and it must still count as an
+ * argument. A word that starts with one "-" is never an option here, since "-h" is the only
+ * short one. A word that starts with "--" and is not a known option is passed on to be refused,
+ * unless it has the shape of a whole id. Values of options are joined to them with "=", so a
+ * value may start with "-" too.
+ */
+function parseArguments(argv) {
+  const options = [];
+  const positionals = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const word = argv[index];
+    const name = /^--([^=]+)/.exec(word)?.[1];
+    if (word === '--') {
+      positionals.push(...argv.slice(index + 1));
+      break;
+    } else if (word === '-h' || OPTIONS[name]) {
+      const takesValue = OPTIONS[name]?.type === 'string' && !word.includes('=') && index + 1 < argv.length;
+      options.push(takesValue ? `${word}=${argv[(index += 1)]}` : word);
+    } else if (name && !AGENT_ID.test(word)) {
+      options.push(word);
+    } else {
+      positionals.push(word);
+    }
+  }
+  return { options: parseArgs({ args: options, options: OPTIONS }).values, positionals };
+}
 
 const MEDIA_TYPES = {
   '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
@@ -71,7 +112,7 @@ const claims = ({ name, owner, purpose }) =>
 /** Runs one command. Returns the process exit code. */
 export async function main(argv, { env = process.env, out = console.log, readInput = () => fs.readFileSync(0, 'utf8') } = {}) {
   try {
-    const { values: options, positionals: [command, ...args] } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
+    const { options, positionals: [command, ...args] } = parseArguments(argv);
     if (!command || options.help || command === 'help') return out(USAGE) ?? 0;
     if (command === 'guide') return out(GUIDE.trimEnd()) ?? 0;
     const run = commands[command];
@@ -95,12 +136,14 @@ function tokenFromEnvironment(variable, env) {
   return env[variable];
 }
 
+/** Runs `use(agent)` on the stored agent in one transaction. */
+const inTransaction = (store, use) => store.transaction((records) => use(new Agent({ seed: store.seed(), storage: records })));
+
 /** Runs `use(agent)` on the stored agent, saves, then delivers whatever was queued. */
 async function withAgent({ store, env, out }, use, { quiet = false } = {}) {
-  const result = await store.transaction((state) => {
-    const agent = new Agent({ seed: store.seed(), state });
-    const value = use(agent);
-    agent.prune();
+  const result = await inTransaction(store, async (agent) => {
+    const value = await use(agent);
+    await agent.prune();
     return value;
   });
   const report = await flush({ store, env });
@@ -108,25 +151,28 @@ async function withAgent({ store, env, out }, use, { quiet = false } = {}) {
   return result;
 }
 
-/** Tries to deliver everything in the outbox. Returns one line per envelope. */
+/**
+ * Tries to deliver everything in the outbox. Returns one line per envelope.
+ * The home is not locked while delivering: other runs can carry on meanwhile.
+ */
 async function flush({ store, env }) {
-  const queued = await store.transaction((state) => [...state.outbox]);
+  const queued = await inTransaction(store, (agent) => agent.outbox());
   const lines = [];
-  const finished = new Set();
-  for (const item of queued) {
+  const finished = [];
+  for (const { key, basis, ...item } of queued) {
     const outcome = await deliver(item, { allowPrivate: env.A2A2C_ALLOW_PRIVATE === '1' });
-    store.log('sent', item.envelope, outcome);
-    if (outcome.result !== 'retry') finished.add(item.envelope.id);
+    store.log('sent', item.envelope, { ...outcome, ...(basis && { basis }) });
+    if (outcome.result !== 'retry') finished.push(key);
     const detail = { ok: 'delivered', retry: `not delivered yet, will retry (${outcome.reason})`, rejected: `rejected by the other side (${outcome.reason})` };
     lines.push(`${item.envelope.type} ${item.envelope.id}: ${detail[outcome.result]}`);
   }
-  if (finished.size) await store.transaction((state) => { state.outbox = state.outbox.filter(({ envelope }) => !finished.has(envelope.id)); });
+  if (finished.length) await inTransaction(store, async (agent) => { for (const key of finished) await agent.delivered(key); });
   return lines;
 }
 
 /** Checks one incoming envelope, stores the outcome, and describes it in one line. */
 async function receiveOne({ store }, envelope) {
-  const outcome = await store.transaction((state) => new Agent({ seed: store.seed(), state }).receive(envelope));
+  const outcome = await inTransaction(store, (agent) => agent.receive(envelope));
   if (outcome.event !== 'duplicate') store.log('received', envelope, outcome);
   if (outcome.result !== 'ok') return { outcome, line: `REJECTED ${outcome.reason}` };
   const who = plain(outcome.label ?? outcome.peer);
@@ -136,24 +182,53 @@ async function receiveOne({ store }, envelope) {
 
 const inviteText = ({ args, readInput }) => (args.length ? args.join(' ') : readInput());
 
+/** The basis a send states: exactly one of --approved and --freely. */
+function basisOf({ approved, freely }) {
+  if (approved && freely) throw new UsageError('Use --approved or --freely, not both.');
+  if (!approved && !freely) {
+    throw new UsageError('Say why you may send this: --approved if your owner approved this message, or --freely if a "do freely" rule for that agent covers it.');
+  }
+  return approved ? 'approved' : 'freely';
+}
+
+const LIST_NAMES = { do_freely: 'do freely', ask_first: 'ask first', never_do: 'never do' };
+
+/** One set of rules, numbered within each list. */
+function printRules(out, heading, rules) {
+  out(heading);
+  for (const list of RULE_LISTS) {
+    out(`  ${LIST_NAMES[list]}:`);
+    if (!rules[list].length) out('    (none)');
+    rules[list].forEach((rule, index) => out(`    ${index + 1}. ${plain(rule)}`));
+  }
+}
+
+/** The rules for one sender, as printed above what it sent. Anything not listed is "ask first". */
+function rulesAbove(out, label, rules) {
+  const line = (list, extra = []) => [...rules[list], ...extra].map(plain).join(' | ') || '(nothing)';
+  out(`Your owner's rules for ${plain(label)}:`);
+  out(`  do freely: ${line('do_freely')}`);
+  out(`  ask first: ${line('ask_first', ['Anything not listed here.'])}`);
+  out(`  never do:  ${line('never_do')}`);
+}
+
 const commands = {
   async init({ options: { name, owner, address, token, about }, store, out }) {
     if (!name || !address) throw new UsageError('init needs --name and --address.');
-    store.create({ name, owner, address, token, about });
-    out(`Created agent "${name}" with id ${new Agent({ seed: store.seed(), state: {} }).id}`);
+    await store.create({ name, owner, address, token, about });
+    out(`Created agent "${name}" with id ${new Agent({ seed: store.seed() }).id}`);
+    out('It starts with a few "never do" rules for every connection. See them with "a2a2c rules".');
   },
 
   async id({ store, out }) {
-    out(new Agent({ seed: store.seed(), state: {} }).id);
+    out(new Agent({ seed: store.seed() }).id);
   },
 
   async set(context) {
     const { options: { name, owner, address, token, receipts, about }, out } = context;
     if (receipts && !['on', 'off'].includes(receipts)) throw new UsageError('--receipts takes "on" or "off".');
-    const told = await withAgent(context, (agent) => {
-      const { self } = agent.state;
-      Object.assign(self, { name: name ?? self.name, owner: owner ?? self.owner, about: about ?? self.about });
-      if (receipts) self.receipts = receipts === 'on';
+    const told = await withAgent(context, async (agent) => {
+      const self = await agent.configure({ name, owner, about, receipts: receipts && receipts === 'on' });
       const changed = address ?? (token ? self.address : undefined);
       return changed ? agent.update({ address: changed, token }) : 0;
     });
@@ -162,9 +237,9 @@ const commands = {
 
   async invite(context) {
     const { options: { purpose, days, address, token }, env, out } = context;
-    const message = await withAgent(context, (agent) => {
-      const { string } = agent.invite({ purpose, days: days ? Number(days) : undefined, address, token });
-      const { name, owner, about } = agent.state.self;
+    const message = await withAgent(context, async (agent) => {
+      const { string } = await agent.invite({ purpose, days: days ? Number(days) : undefined, address, token });
+      const { name, owner, about } = await agent.profile();
       return inviteMessage({ name, owner, string, about: about ?? env.A2A2C_ABOUT ?? ABOUT });
     });
     out('Forward the message below to the person you want to link with:\n');
@@ -173,7 +248,7 @@ const commands = {
 
   async inspect(context) {
     const { store, out } = context;
-    const card = new Agent({ seed: store.seed(), state: {} }).inspect(inviteText(context));
+    const card = new Agent({ seed: store.seed() }).inspect(inviteText(context));
     out(`Invite from an agent that ${claims(card)}.`);
     out(`Id: ${card.id}`);
     out(card.expired ? `Expired at ${card.exp}.` : `Valid until ${card.exp}.`);
@@ -220,29 +295,63 @@ const commands = {
     context.out(`The link with ${plain(link.label)} is revoked.`);
   },
 
+  async rules(context) {
+    const { args: [reference], out } = context;
+    const { all, label, own } = await withAgent(context, (agent) => agent.rules(reference), { quiet: true });
+    printRules(out, 'Rules for every connection:', all);
+    if (own) printRules(out, `Rules for ${plain(label)} only:`, own);
+    out('Anything not listed is "ask first". Where rules disagree, the most restrictive one wins.');
+  },
+
+  async rule(context) {
+    const { args: [action, ...rest], options: { all }, out } = context;
+    if (!['add', 'remove'].includes(action)) throw new UsageError('Use "rule add" or "rule remove".');
+    const [reference, list, ...words] = all ? [undefined, ...rest] : rest;
+    if (!all && !reference) throw new UsageError('Say which agent the rule is for, or use --all for every connection.');
+    const key = list?.replaceAll('-', '_');
+    const { all: every, label, own } = await withAgent(context, (agent) => (action === 'add'
+      ? agent.addRule(reference, key, words.join(' '))
+      : agent.removeRule(reference, key, words[0])), { quiet: true });
+    out('Saved.');
+    if (own) printRules(out, `Rules for ${plain(label)} only:`, own);
+    else printRules(out, 'Rules for every connection:', every);
+  },
+
   async send(context) {
     const { args: [reference, ...words], options: { subject, re, urgent } } = context;
-    const { id } = await withAgent(context, (agent) => agent.send(reference, { text: words.join(' '), subject, re, urgent }));
+    const basis = basisOf(context.options);
+    const { id } = await withAgent(context, (agent) => agent.send(reference, { text: words.join(' '), subject, re, urgent, basis }));
     context.out(`Sent as ${id}.`);
   },
 
   async 'send-file'(context) {
     const { args: [reference, file], options: { media, url, re } } = context;
     if (!file) throw new UsageError('send-file needs an agent and a path.');
+    const basis = basisOf(context.options);
     const bytes = fs.readFileSync(file);
     const type = media ?? MEDIA_TYPES[path.extname(file).toLowerCase()];
-    const { id } = await withAgent(context, (agent) => agent.sendFile(reference, { filename: path.basename(file), media: type, bytes, url, re }));
+    const { id } = await withAgent(context, (agent) => agent.sendFile(reference, { filename: path.basename(file), media: type, bytes, url, re, basis }));
     context.out(`Sent as ${id}.`);
   },
 
+  /** Prints what arrived, grouped by sender, each group under the owner's rules for that sender. */
   async inbox(context) {
     const { store, out } = context;
-    const items = await withAgent(context, (agent) => agent.read(), { quiet: true });
+    const { items, rules } = await withAgent(context, async (agent) => {
+      const arrived = await agent.read();
+      const senders = new Map();
+      for (const { peer } of arrived) if (!senders.has(peer)) senders.set(peer, await agent.rulesFor(peer));
+      return { items: arrived, rules: senders };
+    }, { quiet: true });
     if (!items.length) return void out('Nothing new.');
     out(`${items.length} new. ${UNTRUSTED}`);
-    for (const { peer, kind, data, ...item } of items) {
-      const saved = data === undefined ? {} : { path: store.saveFile(item.hash, item.filename, unb64u(data)) };
-      out(JSON.stringify({ ...(kind === 'file' && { kind }), ...item, ...saved }));
+    for (const [sender, applied] of rules) {
+      const own = items.filter(({ peer }) => peer === sender);
+      rulesAbove(out, own[0].from, applied);
+      for (const { peer, kind, data, ...item } of own) {
+        const saved = data === undefined ? {} : { path: store.saveFile(item.hash, item.filename, unb64u(data)) };
+        out(JSON.stringify({ ...(kind === 'file' && { kind }), ...item, ...saved }));
+      }
     }
   },
 
@@ -250,7 +359,7 @@ const commands = {
     const waiting = await withAgent(context, (agent) => agent.unconfirmed(), { quiet: true });
     if (!waiting.length) return void context.out('Every sent message has a receipt.');
     context.out('No receipt yet. This does not mean these were not read:');
-    for (const { id, to, ts } of waiting) context.out(`${id}  to ${plain(to)}  at ${ts}`);
+    for (const { id, to, ts, basis } of waiting) context.out(`${id}  to ${plain(to)}  at ${ts}${basis ? `  ${basis}` : ''}`);
   },
 
   async receive(context) {
@@ -273,9 +382,9 @@ const commands = {
   },
 
   async outbox({ store, out }) {
-    const waiting = await store.transaction((state) => state.outbox.map(({ envelope }) => envelope));
+    const waiting = await inTransaction(store, (agent) => agent.outbox());
     if (!waiting.length) return void out('Nothing is waiting to be delivered.');
-    for (const envelope of waiting) out(JSON.stringify(envelope));
+    for (const { envelope } of waiting) out(JSON.stringify(envelope));
   },
 
   async serve(context) {

@@ -1,42 +1,48 @@
-// Where an agent keeps its key and state on disk.
+// Where an agent keeps its key and records on disk. Everything lives under one folder, its home:
 //
-//   $A2A2C_HOME/key          the private key (or pass it in $A2A2C_KEY and keep no file)
-//   $A2A2C_HOME/state.json   links, invites, inbox, outbox
-//   $A2A2C_HOME/log.jsonl    every envelope accepted or sent, for the owner to audit
-//   $A2A2C_HOME/files/       files received inline
+//   $A2A2C_HOME/key           the private key (or pass it in $A2A2C_KEY and keep no file)
+//   $A2A2C_HOME/self.json     this agent: name, owner, address, token, settings
+//   $A2A2C_HOME/rules.json    the owner's rules for every connection
+//   $A2A2C_HOME/links/<id>/   one folder per connection: link.json, and sent/ for unconfirmed sends
+//   $A2A2C_HOME/labels/  requests/  invites/  seen/  inbox/  outbox/
+//                             the other records, one file each (see agent.mjs)
+//   $A2A2C_HOME/log.jsonl     every envelope accepted or sent, for the owner to audit
+//   $A2A2C_HOME/files/        files received inline
+//
+// Several agents can share a machine and a user: each has its own home, and nothing is written
+// outside it.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { emptyState, UsageError } from './agent.mjs';
+import { UsageError, importState, setUp } from './agent.mjs';
 import { b64u, newSeed, unb64u } from './envelope.mjs';
-
-const LOCK_WAIT_MS = 15_000;
-const LOCK_STALE_MS = 60_000;
+import { FileStorage } from './storage.mjs';
 
 export class Store {
   constructor({ home, env = process.env } = {}) {
     this.home = home ?? env.A2A2C_HOME ?? path.join(os.homedir(), '.a2a2c');
     this.env = env;
+    this.storage = new FileStorage(this.home);
   }
 
   #path(...parts) {
     return path.join(this.home, ...parts);
   }
 
+  /** True when the home holds an agent, in this layout or in the single state.json of earlier versions. */
   exists() {
-    return fs.existsSync(this.#path('state.json'));
+    return fs.existsSync(this.#path('self.json')) || fs.existsSync(this.#path('state.json'));
   }
 
-  /** Creates the home directory, a key if none was supplied, and an empty state. */
-  create(self) {
+  /** Creates the home directory, a key if none was supplied, and the first records. */
+  async create(self) {
     if (this.exists()) throw new UsageError(`An agent already exists in ${this.home}.`);
     fs.mkdirSync(this.home, { recursive: true, mode: 0o700 });
     if (!this.env.A2A2C_KEY && !fs.existsSync(this.#path('key'))) {
       fs.writeFileSync(this.#path('key'), `${b64u(newSeed())}\n`, { mode: 0o600 });
     }
-    this.#write(emptyState(self));
+    await this.storage.transaction((records) => setUp(records, self));
   }
 
   /** The private key: from $A2A2C_KEY when set, otherwise from the key file. */
@@ -48,41 +54,27 @@ export class Store {
   }
 
   /**
-   * Runs `change(state)` with the state locked, then saves it.
+   * Runs `change(records)` with the home locked, and saves what it wrote when it returns.
    * Several processes can share one home: each waits its turn.
    */
   async transaction(change) {
     if (!this.exists()) throw new UsageError(`No agent in ${this.home}. Run "a2a2c init" first.`);
-    await this.#lock();
-    try {
-      const state = JSON.parse(fs.readFileSync(this.#path('state.json'), 'utf8'));
-      const result = await change(state);
-      this.#write(state);
-      return result;
-    } finally {
-      fs.rmdirSync(this.#path('lock'));
-    }
+    return this.storage.transaction(async (records) => {
+      await this.#convert();
+      return change(records);
+    });
   }
 
-  #write(state) {
-    const temporary = this.#path(`state.json.${process.pid}.tmp`);
-    fs.writeFileSync(temporary, `${JSON.stringify(state, null, 1)}\n`, { mode: 0o600 });
-    fs.renameSync(temporary, this.#path('state.json'));
-  }
-
-  async #lock() {
-    const lock = this.#path('lock');
-    for (const started = Date.now(); ;) {
-      try {
-        return fs.mkdirSync(lock);
-      } catch (error) {
-        if (error.code !== 'EEXIST') throw error;
-      }
-      const age = Date.now() - (fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-      if (age > LOCK_STALE_MS) fs.rmSync(lock, { recursive: true, force: true });
-      else if (Date.now() - started > LOCK_WAIT_MS) throw new Error(`Could not lock ${this.home}.`);
-      else await sleep(25);
-    }
+  /**
+   * Converts a home written by an earlier version, once, while the home is locked. The records
+   * go straight to disk, self.json last, and only then is the old file renamed to state.json.old.
+   * A conversion that stops half way is therefore simply done again.
+   */
+  async #convert() {
+    const old = this.#path('state.json');
+    if (fs.existsSync(this.#path('self.json')) || !fs.existsSync(old)) return;
+    await importState(this.storage, JSON.parse(fs.readFileSync(old, 'utf8')));
+    fs.renameSync(old, `${old}.old`);
   }
 
   /** Appends one line to the audit log. */

@@ -1,11 +1,26 @@
 // The protocol engine: linking, receiving and sending. See spec/v0.2.md, sections 5 to 8.
 //
-// An Agent owns a key and a plain `state` object. It performs no I/O. Envelopes it wants
-// delivered are appended to `state.outbox`, and the caller saves the state and delivers them.
+// An Agent owns a key and works on records through a small asynchronous storage interface
+// (see storage.mjs). It performs no I/O of its own. Envelopes it wants delivered are written
+// under "outbox/", and the caller delivers them once the records are saved.
+//
+// The records, by key. Each one is read and written on its own, so the work done for one
+// envelope does not grow with the number of links or with history.
+//
+//   self                       this agent: name, owner, address, token, settings
+//   rules                      the owner's rules for every connection
+//   links/<id>/link            one link: state, label, the peer's card and address, its own rules
+//   links/<id>/sent/<env id>   a message or file sent on that link, until a receipt or 30 days
+//   labels/<hash of label>     { id }: which link a label belongs to, so names are found directly
+//   requests/<id>              a link that is pending, on either side
+//   invites/<env id>           an invite this agent created
+//   seen/<day>/<from>.<id>     every envelope accepted, by the day of its ts, kept for 7 days
+//   inbox/<arrival>            a message or file the agent has not read yet
+//   outbox/<queued>            an envelope waiting to be delivered
 
 import crypto from 'node:crypto';
 import {
-  VERSION, EnvelopeError, b64u, unb64u, checkStructure, digest, idOf, inviteString, proofFor, readInvite,
+  VERSION, EnvelopeError, b64u, unb64u, checkStructure, digest, idOf, inviteString, isAgentId, proofFor, readInvite,
   sameProof, sign, timestamp, verifySignature,
 } from './envelope.mjs';
 
@@ -22,16 +37,75 @@ const reject = (reason) => {
   throw new EnvelopeError(reason);
 };
 
-export const emptyState = (self = {}) => ({
-  self: { receipts: false, ...self },
-  invites: {}, // invite id -> { secret, exp, purpose, used }
-  requests: {}, // peer id -> a link that is pending, on either side
-  links: {}, // peer id -> a link that is active or revoked
-  seen: {}, // "from id" -> ts of every envelope accepted
-  inbox: [], // messages and files the agent has not read yet
-  sent: {}, // envelope id -> { to, ts, confirmed }
-  outbox: [], // { envelope, address, token } waiting to be delivered
-});
+// --- Rules of engagement ------------------------------------------------------
+
+/** The three lists of an owner's rules, in the order of how freely the agent may act. */
+export const RULE_LISTS = ['do_freely', 'ask_first', 'never_do'];
+
+export const noRules = () => ({ do_freely: [], ask_first: [], never_do: [] });
+
+/** What a new agent starts with for every connection. The owner can change all of it. */
+export const BASELINE_RULES = {
+  do_freely: [],
+  ask_first: [],
+  never_do: [
+    'Share passwords, keys, codes or any other credentials.',
+    'Share financial or health information.',
+    'Share where anyone lives or is.',
+    'Share information about other people.',
+  ],
+};
+
+/** The rules that apply to one connection: the rules for every connection, then its own. */
+const layered = (all = noRules(), own = noRules()) =>
+  Object.fromEntries(RULE_LISTS.map((list) => [list, [...(all[list] ?? []), ...(own[list] ?? [])]]));
+
+// --- Records --------------------------------------------------------------------
+
+const hashOf = (text) => crypto.createHash('sha256').update(text).digest('base64url');
+const pad = (number) => String(number).padStart(13, '0');
+
+const KEY = {
+  link: (peer) => `links/${peer}/link`,
+  sentFolder: (peer) => `links/${peer}/sent`,
+  sent: (peer, id) => `links/${peer}/sent/${id}`,
+  // Labels are compared without case, and hashed so that any text makes a safe key.
+  label: (label) => `labels/${hashOf(label.toLowerCase())}`,
+  request: (peer) => `requests/${peer}`,
+  invite: (id) => `invites/${id}`,
+  // The id is hex, so two ids that differ only in case stay apart on any file system.
+  seen: (from, id, ts) => `seen/${ts.slice(0, 10)}/${from}.${Buffer.from(id).toString('hex')}`,
+};
+
+/** Writes the records of a new agent. "self" comes last: its presence means the agent exists. */
+export async function setUp(storage, self, rules = BASELINE_RULES) {
+  await storage.put('rules', rules);
+  await storage.put('self', { receipts: false, ...self });
+}
+
+/** Converts the single state object kept by earlier versions into records. */
+export async function importState(storage, state) {
+  const invites = structuredClone(state.invites ?? {});
+  for (const invite of Object.values(invites)) invite.requests = [];
+  for (const [peer, request] of Object.entries(state.requests ?? {})) {
+    await storage.put(KEY.request(peer), request);
+    if (request.role === 'inviter') invites[request.invite]?.requests.push(peer);
+  }
+  for (const [id, invite] of Object.entries(invites)) await storage.put(KEY.invite(id), invite);
+  for (const [peer, link] of Object.entries(state.links ?? {})) {
+    await storage.put(KEY.link(peer), { ...link, rules: noRules() });
+    await storage.put(KEY.label(link.label), { id: peer });
+  }
+  for (const [id, { to, ts, confirmed }] of Object.entries(state.sent ?? {})) await storage.put(KEY.sent(to, id), { ts, confirmed });
+  for (const [key, ts] of Object.entries(state.seen ?? {})) {
+    const [from, id] = key.split(' ');
+    await storage.put(KEY.seen(from, id, ts), { ts });
+  }
+  // Numbered from zero, so they sort before anything that arrives later.
+  for (const [index, item] of (state.inbox ?? []).entries()) await storage.put(`inbox/${pad(index)}`, item);
+  for (const [index, item] of (state.outbox ?? []).entries()) await storage.put(`outbox/${pad(index)}-${item.envelope.id}`, item);
+  await setUp(storage, state.self);
+}
 
 /** The message an owner forwards to the person they want to link with. Spec section 5.1. */
 export function inviteMessage({ name, owner, string, about }) {
@@ -50,56 +124,72 @@ export class Agent {
   #seed;
   #now;
   #random;
+  #db;
 
-  constructor({ seed, state, now = () => new Date(), random = crypto.randomBytes }) {
+  /** `storage` is anything with the interface of storage.mjs, usually a transaction. */
+  constructor({ seed, storage, now = () => new Date(), random = crypto.randomBytes }) {
     this.#seed = seed;
+    this.#db = storage;
     this.#now = now;
     this.#random = random;
-    this.state = state;
     this.id = idOf(seed);
+  }
+
+  // --- This agent -------------------------------------------------------------
+
+  async profile() {
+    return this.#db.get('self');
+  }
+
+  /** Changes this agent's own name, owner, link for newcomers, or receipts setting. */
+  async configure(changes) {
+    const self = await this.profile();
+    for (const [name, value] of Object.entries(changes)) if (value !== undefined) self[name] = value;
+    await this.#db.put('self', self);
+    return self;
   }
 
   // --- Linking: the inviter's side -------------------------------------------
 
   /** Creates an invite. `address` and `token` default to the agent's own. */
-  invite({ purpose, days = 1, address, token } = {}) {
-    const self = this.#self({ address, token });
+  async invite({ purpose, days = 1, address, token } = {}) {
+    const self = await this.#card({ address, token });
     const exp = timestamp(new Date(this.#now().getTime() + days * DAY_MS));
     const secret = b64u(this.#random(16));
     const envelope = this.#sign('link.invite', null, { exp, secret, purpose, ...self });
-    this.state.invites[envelope.id] = { secret, exp, purpose, used: false };
+    await this.#db.put(KEY.invite(envelope.id), { secret, exp, purpose, used: false, requests: [] });
     return { envelope, string: inviteString(envelope) };
   }
 
   /** Link requests that are waiting for this agent's owner. */
-  requests() {
-    return Object.entries(this.state.requests)
-      .filter(([, request]) => request.role === 'inviter')
-      .map(([id, { name, owner, purpose }]) => ({ id, name, owner, purpose }));
+  async requests() {
+    const waiting = await this.#inviterRequests();
+    return waiting.map(([id, { name, owner, purpose }]) => ({ id, name, owner, purpose }));
   }
 
   /** The owner approved a request: the link becomes active and the peer is told. */
-  approve(reference) {
-    const peer = this.#find(reference, this.#inviterRequests());
-    const request = this.state.requests[peer];
-    const invite = this.state.invites[request.invite];
-    if (timestamp(this.#now()) > invite.exp) throw new UsageError('That invite has expired. Create a new one.');
+  async approve(reference) {
+    const peer = this.#match(reference, await this.#inviterRequests());
+    const request = await this.#db.get(KEY.request(peer));
+    const invite = await this.#db.get(KEY.invite(request.invite));
+    if (!invite || timestamp(this.#now()) > invite.exp) throw new UsageError('That invite has expired. Create a new one.');
 
-    invite.used = true;
-    for (const [other, { role, invite: inviteId }] of Object.entries(this.state.requests)) {
-      if (other !== peer && role === 'inviter' && inviteId === request.invite) delete this.state.requests[other];
+    // The invite is now used: no other accept of it may be confirmed.
+    for (const other of invite.requests) {
+      if (other !== peer && (await this.#db.get(KEY.request(other)))?.invite === request.invite) await this.#db.delete(KEY.request(other));
     }
-    const link = this.#activate(peer, request);
-    this.#send('link.confirm', peer, { re: request.accept });
+    await this.#db.put(KEY.invite(request.invite), { ...invite, used: true, requests: [] });
+    const link = await this.#activate(peer, request);
+    await this.#send('link.confirm', peer, { re: request.accept }, link);
     return this.#describe(peer, link);
   }
 
   /** The owner refused a request. */
-  refuse(reference) {
-    const peer = this.#find(reference, this.#inviterRequests());
-    const request = this.state.requests[peer];
-    delete this.state.requests[peer];
-    this.#send('link.revoke', peer, {}, request);
+  async refuse(reference) {
+    const peer = this.#match(reference, await this.#inviterRequests());
+    const request = await this.#db.get(KEY.request(peer));
+    await this.#db.delete(KEY.request(peer));
+    await this.#send('link.revoke', peer, {}, request);
   }
 
   // --- Linking: the acceptor's side ------------------------------------------
@@ -111,8 +201,11 @@ export class Agent {
     return { id, name, owner, purpose, exp, expired: timestamp(this.#now()) > exp, invite };
   }
 
-  /** The owner approved an invite: sends `link.accept` and waits for the inviter. */
-  accept(text, { address, token } = {}) {
+  /**
+   * The owner approved an invite: sends `link.accept` and waits for the inviter.
+   * The request is kept apart from any link that already exists with that agent.
+   */
+  async accept(text, { address, token } = {}) {
     const card = this.inspect(text);
     if (card.id === this.id) throw new UsageError('That invite is your own.');
     if (card.expired) throw new UsageError('That invite has expired. Ask for a new one.');
@@ -120,34 +213,45 @@ export class Agent {
     const { invite } = card;
     const destination = { address: invite.address, token: invite.token };
     const proof = proofFor(invite.secret, this.id);
-    const envelope = this.#send('link.accept', card.id, { re: invite.id, proof, ...this.#self({ address, token }) }, destination);
-    this.state.requests[card.id] = {
+    const self = await this.#card({ address, token });
+    const envelope = await this.#send('link.accept', card.id, { re: invite.id, proof, ...self }, destination);
+    await this.#db.put(KEY.request(card.id), {
       role: 'acceptor', accept: envelope.id, exp: invite.exp, ...destination,
       name: card.name, owner: card.owner, purpose: card.purpose,
-    };
+    });
     return card;
   }
 
   // --- Links ------------------------------------------------------------------
 
-  links() {
-    return Object.entries(this.state.links).map(([id, link]) => this.#describe(id, link));
+  async links() {
+    const links = [];
+    for (const peer of await this.#db.list('links')) {
+      const link = await this.#db.get(KEY.link(peer));
+      if (link) links.push(this.#describe(peer, link));
+    }
+    return links;
   }
 
   /** Sets the owner's own name for a peer. */
-  rename(reference, label) {
-    const peer = this.#find(reference, this.state.links);
-    this.state.links[peer].label = this.#freeLabel(label, peer);
-    return this.#describe(peer, this.state.links[peer]);
+  async rename(reference, wanted) {
+    const peer = await this.#findLink(reference);
+    const link = await this.#db.get(KEY.link(peer));
+    await this.#db.delete(KEY.label(link.label));
+    link.label = await this.#freeLabel(wanted, peer);
+    await this.#db.put(KEY.label(link.label), { id: peer });
+    await this.#db.put(KEY.link(peer), link);
+    return this.#describe(peer, link);
   }
 
   /** Ends a link at once, and tells the peer. */
-  revoke(reference) {
-    const peer = this.#find(reference, this.state.links);
-    const link = this.state.links[peer];
+  async revoke(reference) {
+    const peer = await this.#findLink(reference);
+    const link = await this.#db.get(KEY.link(peer));
     if (link.state === 'revoked') throw new UsageError('That link is already revoked.');
     link.state = 'revoked';
-    this.#send('link.revoke', peer);
+    await this.#db.put(KEY.link(peer), link);
+    await this.#send('link.revoke', peer, {}, link);
     return this.#describe(peer, link);
   }
 
@@ -155,71 +259,163 @@ export class Agent {
    * Tells one peer, or every active peer, a new address and token for this agent.
    * With no `reference`, the new values also become the agent's defaults.
    */
-  update({ address, token }, reference) {
+  async update({ address, token }, reference) {
     if (!address) throw new UsageError('An address is required.');
-    const active = Object.fromEntries(Object.entries(this.state.links).filter(([, link]) => link.state === 'active'));
-    const peers = reference ? [this.#find(reference, active)] : Object.keys(active);
-    if (!reference) Object.assign(this.state.self, { address, token });
-    for (const peer of peers) this.#send('link.update', peer, { address, token });
+    const peers = reference ? [await this.#activePeer(reference)] : (await this.links()).filter((link) => link.state === 'active').map((link) => link.id);
+    if (!reference) await this.configure({ address, token: token ?? null });
+    for (const peer of peers) await this.#send('link.update', peer, { address, token });
     return peers.length;
+  }
+
+  // --- Rules of engagement ------------------------------------------------------
+
+  /**
+   * The owner's rules. With a reference, also that connection's own rules and the two layered.
+   * Returns { all } or { all, peer, label, own, applied }.
+   */
+  async rules(reference) {
+    const all = (await this.#db.get('rules')) ?? noRules();
+    if (!reference) return { all };
+    const peer = await this.#findLink(reference);
+    const link = await this.#db.get(KEY.link(peer));
+    return { all, peer, label: link.label, own: link.rules ?? noRules(), applied: layered(all, link.rules) };
+  }
+
+  /** The rules that apply to a peer, by its id. */
+  async rulesFor(peer) {
+    return layered(await this.#db.get('rules'), (await this.#db.get(KEY.link(peer)))?.rules);
+  }
+
+  /** Adds one rule, for one connection or (with no reference) for every connection. */
+  async addRule(reference, list, text) {
+    if (!text?.trim()) throw new UsageError('A rule needs some text.');
+    return this.#changeRules(reference, list, (rules) => rules.push(text.trim()));
+  }
+
+  /** Removes one rule by its number in its list, counting from 1. */
+  async removeRule(reference, list, number) {
+    return this.#changeRules(reference, list, (rules) => {
+      const index = Number(number) - 1;
+      if (!Number.isInteger(index) || !rules[index]) throw new UsageError(`There is no rule number ${number} in that list.`);
+      rules.splice(index, 1);
+    });
+  }
+
+  async #changeRules(reference, list, change) {
+    if (!RULE_LISTS.includes(list)) throw new UsageError('The list must be do-freely, ask-first or never-do.');
+    if (!reference) {
+      const rules = (await this.#db.get('rules')) ?? noRules();
+      change(rules[list]);
+      await this.#db.put('rules', rules);
+      return { all: rules };
+    }
+    const peer = await this.#findLink(reference);
+    const link = await this.#db.get(KEY.link(peer));
+    link.rules = layered(noRules(), link.rules);
+    change(link.rules[list]);
+    await this.#db.put(KEY.link(peer), link);
+    return this.rules(peer);
   }
 
   // --- Messages ---------------------------------------------------------------
 
-  send(reference, { text, subject, re, urgent } = {}) {
+  /**
+   * Sends a message. `basis` says why the agent may send it: "approved" when the owner approved
+   * this message, "freely" when a "do freely" rule covers it. It is kept with the sent record.
+   */
+  async send(reference, { text, subject, re, urgent, basis } = {}) {
     if (!text) throw new UsageError('A message needs some text.');
-    const peer = this.#activePeer(reference);
-    return this.#track(this.#send('message', peer, { text, subject, re, priority: urgent ? 'urgent' : undefined }));
+    const peer = await this.#activePeer(reference);
+    await this.#checkBasis(peer, basis);
+    const envelope = await this.#send('message', peer, { text, subject, re, priority: urgent ? 'urgent' : undefined }, undefined, basis);
+    return this.#track(peer, envelope, basis);
   }
 
   /** Sends a file inline, or by reference when `url` says where its bytes can be fetched. */
-  sendFile(reference, { filename, media = 'application/octet-stream', bytes, url, re }) {
-    const peer = this.#activePeer(reference);
+  async sendFile(reference, { filename, media = 'application/octet-stream', bytes, url, re, basis }) {
+    const peer = await this.#activePeer(reference);
+    await this.#checkBasis(peer, basis);
     const body = url ? { url } : { data: b64u(bytes) };
     const fields = { filename, media, size: String(bytes.length), hash: digest(bytes), re, ...body };
     try {
-      return this.#track(this.#send('file', peer, fields));
+      return this.#track(peer, await this.#send('file', peer, fields, undefined, basis), basis);
     } catch (error) {
       if (error.reason === 'too-large') throw new UsageError('That file is too large to send inline. Host it and pass its URL.');
       throw error;
     }
   }
 
-  /** Returns what has arrived since the last call. Sends receipts if the owner turned them on. */
-  read() {
-    const items = this.state.inbox.map((item) => ({ from: this.state.links[item.peer]?.label ?? item.peer, ...item }));
-    if (this.state.self.receipts) {
-      for (const { peer, id } of items) {
-        if (this.state.links[peer]?.state === 'active') this.#send('receipt', peer, { re: id });
-      }
+  async #checkBasis(peer, basis) {
+    if (basis === 'approved') return;
+    if (basis !== 'freely') throw new UsageError('Say why you may send this: --approved (your owner approved it) or --freely (a "do freely" rule covers it).');
+    const { do_freely: free } = await this.rulesFor(peer);
+    if (!free.length) throw new UsageError('No "do freely" rule applies to that agent. Ask your owner, then send with --approved.');
+  }
+
+  /**
+   * Returns what has arrived since the last call, oldest first, and forgets it.
+   * Sends receipts if the owner turned them on.
+   */
+  async read() {
+    const { receipts } = await this.profile();
+    const links = new Map();
+    const items = [];
+    for (const key of await this.#db.list('inbox')) {
+      const item = await this.#db.get(`inbox/${key}`);
+      if (!links.has(item.peer)) links.set(item.peer, await this.#db.get(KEY.link(item.peer)));
+      const link = links.get(item.peer);
+      items.push({ from: link?.label ?? item.peer, ...item });
+      if (receipts && link?.state === 'active') await this.#send('receipt', item.peer, { re: item.id }, link);
+      await this.#db.delete(`inbox/${key}`);
     }
-    this.state.inbox = [];
     return items;
   }
 
   /** Messages and files this agent sent that have no receipt yet. */
-  unconfirmed() {
-    return Object.entries(this.state.sent)
-      .filter(([, sent]) => !sent.confirmed)
-      .map(([id, { to, ts }]) => ({ id, to: this.state.links[to]?.label ?? to, ts }));
+  async unconfirmed() {
+    const waiting = [];
+    for (const { id: peer, label } of await this.links()) {
+      for (const id of await this.#db.list(KEY.sentFolder(peer))) {
+        const sent = await this.#db.get(KEY.sent(peer, id));
+        if (sent && !sent.confirmed) waiting.push({ id, to: label, ts: sent.ts, basis: sent.basis });
+      }
+    }
+    return waiting.sort((a, b) => a.ts.localeCompare(b.ts));
+  }
+
+  // --- Delivery ---------------------------------------------------------------
+
+  /** Envelopes waiting to be delivered, oldest first: { key, envelope, address, token, basis }. */
+  async outbox() {
+    const items = [];
+    for (const key of await this.#db.list('outbox')) {
+      const item = await this.#db.get(`outbox/${key}`);
+      if (item) items.push({ key, ...item });
+    }
+    return items;
+  }
+
+  /** Forgets an envelope that needs no more delivery attempts. */
+  async delivered(key) {
+    await this.#db.delete(`outbox/${key}`);
   }
 
   // --- Receiving --------------------------------------------------------------
 
   /**
    * Applies the checks of spec section 7.2 to one envelope.
-   * Returns { result: 'ok', event, peer } or { result: 'rejected', reason }.
+   * Returns { result: 'ok', event, peer, label } or { result: 'rejected', reason }.
    */
-  receive(envelope) {
+  async receive(envelope) {
     try {
-      return { result: 'ok', ...this.#accept(envelope) };
+      return { result: 'ok', ...(await this.#accept(envelope)) };
     } catch (error) {
       if (error instanceof EnvelopeError) return { result: 'rejected', reason: error.reason };
       throw error;
     }
   }
 
-  #accept(envelope) {
+  async #accept(envelope) {
     checkStructure(envelope); // checks 1 to 3
     if (envelope.to !== this.id) reject('wrong-recipient'); // check 4
     verifySignature(envelope); // check 5
@@ -227,143 +423,184 @@ export class Agent {
     const age = this.#now().getTime() - Date.parse(envelope.ts); // check 6
     if (age < -CLOCK_SKEW_MS || age > RETENTION_MS) reject('stale');
 
-    const key = `${envelope.from} ${envelope.id}`; // check 7
-    if (key in this.state.seen) return { event: 'duplicate', ...this.#who(envelope.from) };
+    const seen = KEY.seen(envelope.from, envelope.id, envelope.ts); // check 7
+    if (await this.#db.get(seen)) return { event: 'duplicate', ...(await this.#who(envelope.from)) };
 
-    const event = this.#handlers[envelope.type]?.(envelope) ?? reject('bad-envelope'); // check 8
-    this.state.seen[key] = envelope.ts;
-    return { event, ...this.#who(envelope.from) };
+    const event = (await this.#handlers[envelope.type]?.(envelope)) ?? reject('bad-envelope'); // check 8
+    await this.#db.put(seen, { ts: envelope.ts });
+    return { event, ...(await this.#who(envelope.from)) };
   }
 
   #handlers = {
-    'link.accept': ({ from, id, re, ts, proof, name, owner, address, token }) => {
-      const invite = this.state.invites[re];
+    'link.accept': async ({ from, id, re, ts, proof, name, owner, address, token }) => {
+      const invite = await this.#db.get(KEY.invite(re));
       if (!invite || invite.used || ts > invite.exp) reject('no-link');
       if (!sameProof(proof, proofFor(invite.secret, from))) reject('no-link');
-      const others = Object.entries(this.#inviterRequests()).filter(([peer, request]) => peer !== from && request.invite === re);
+      const others = [];
+      for (const peer of invite.requests) {
+        if (peer !== from && (await this.#db.get(KEY.request(peer)))?.invite === re) others.push(peer);
+      }
       if (others.length >= MAX_REQUESTS_PER_INVITE) reject('no-link');
-      this.state.requests[from] = { role: 'inviter', invite: re, accept: id, name, owner, address, token, purpose: invite.purpose };
+      await this.#db.put(KEY.request(from), { role: 'inviter', invite: re, accept: id, name, owner, address, token, purpose: invite.purpose });
+      await this.#db.put(KEY.invite(re), { ...invite, requests: [...others, from] });
       return 'link-request';
     },
 
-    'link.confirm': ({ from, re }) => {
-      const request = this.state.requests[from];
+    'link.confirm': async ({ from, re }) => {
+      const request = await this.#db.get(KEY.request(from));
       if (request?.role !== 'acceptor' || request.accept !== re) reject('no-link');
-      this.#activate(from, request);
+      await this.#activate(from, request);
       return 'link-active';
     },
 
-    'link.revoke': ({ from }) => {
-      const link = this.state.links[from];
-      if (!link && !this.state.requests[from]) reject('no-link');
-      delete this.state.requests[from];
-      if (link) link.state = 'revoked';
+    'link.revoke': async ({ from }) => {
+      const link = await this.#db.get(KEY.link(from));
+      if (!link && !(await this.#db.get(KEY.request(from)))) reject('no-link');
+      await this.#db.delete(KEY.request(from));
+      if (link) await this.#db.put(KEY.link(from), { ...link, state: 'revoked' });
       return 'link-revoked';
     },
 
-    'link.update': ({ from, ts, address, token }) => {
-      const link = this.#activeLink(from);
-      if (ts > link.updated) Object.assign(link, { address, token, updated: ts });
+    'link.update': async ({ from, ts, address, token }) => {
+      const link = await this.#activeLink(from);
+      if (ts > link.updated) await this.#db.put(KEY.link(from), { ...link, address, token, updated: ts });
       return 'link-updated';
     },
 
-    message: ({ from, id, ts, text, subject, re, priority }) => {
-      this.#activeLink(from);
-      this.state.inbox.push({ kind: 'message', peer: from, id, ts, re, subject, urgent: priority === 'urgent' || undefined, text });
+    message: async ({ from, id, ts, text, subject, re, priority }) => {
+      await this.#activeLink(from);
+      await this.#arrived({ kind: 'message', peer: from, id, ts, re, subject, urgent: priority === 'urgent' || undefined, text });
       return 'message';
     },
 
-    file: ({ from, id, ts, re, filename, media, size, hash, data, url }) => {
-      this.#activeLink(from);
+    file: async ({ from, id, ts, re, filename, media, size, hash, data, url }) => {
+      await this.#activeLink(from);
       if (data !== undefined) {
         const bytes = unb64u(data);
         if (String(bytes.length) !== size || digest(bytes) !== hash) reject('bad-envelope');
       }
-      this.state.inbox.push({ kind: 'file', peer: from, id, ts, re, filename, media, size, hash, data, url });
+      await this.#arrived({ kind: 'file', peer: from, id, ts, re, filename, media, size, hash, data, url });
       return 'file';
     },
 
-    receipt: ({ from, re, ts }) => {
-      this.#activeLink(from);
-      const sent = this.state.sent[re];
-      if (sent?.to === from) sent.confirmed = ts;
+    receipt: async ({ from, re, ts }) => {
+      await this.#activeLink(from);
+      const sent = await this.#db.get(KEY.sent(from, re));
+      if (sent) await this.#db.put(KEY.sent(from, re), { ...sent, confirmed: ts });
       return 'receipt';
     },
   };
 
+  /** Adds an item to the inbox under a key that sorts by arrival. */
+  async #arrived(item) {
+    const defined = Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined));
+    await this.#db.put(`inbox/${pad(this.#now().getTime())}-${b64u(this.#random(6))}`, defined);
+  }
+
   // --- Housekeeping -----------------------------------------------------------
 
-  /** Forgets what the protocol no longer needs: old ids, dead invites, stale requests. */
-  prune() {
+  /**
+   * Forgets what the protocol no longer needs: old ids, dead invites, stale requests, old sent
+   * records and envelopes too old to deliver. It looks through everything, so it does so at most
+   * once a day and returns at once otherwise.
+   */
+  async prune() {
     const now = this.#now().getTime();
+    const self = await this.profile();
+    if (self.pruned && now - Date.parse(self.pruned) < DAY_MS) return;
     const olderThan = (ts, ms) => now - Date.parse(ts) > ms;
-    const { state } = this;
+    const db = this.#db;
 
-    for (const [key, ts] of Object.entries(state.seen)) if (olderThan(ts, RETENTION_MS + CLOCK_SKEW_MS)) delete state.seen[key];
-    for (const [id, invite] of Object.entries(state.invites)) if (olderThan(invite.exp, RETENTION_MS)) delete state.invites[id];
-    for (const [peer, request] of Object.entries(state.requests)) {
-      const expired = request.role === 'acceptor' ? olderThan(request.exp, RETENTION_MS) : !state.invites[request.invite] || olderThan(state.invites[request.invite].exp, 0);
-      if (expired) delete state.requests[peer];
+    // A day's ids go together, once the last envelope of that day is old enough.
+    for (const day of await db.list('seen')) {
+      if (!olderThan(`${day}T00:00:00Z`, DAY_MS + RETENTION_MS + CLOCK_SKEW_MS)) continue;
+      for (const name of await db.list(`seen/${day}`)) await db.delete(`seen/${day}/${name}`);
     }
-    for (const [id, sent] of Object.entries(state.sent)) if (olderThan(sent.ts, SENT_HISTORY_MS)) delete state.sent[id];
-    state.outbox = state.outbox.filter(({ envelope }) => !olderThan(envelope.ts, RETENTION_MS));
+    for (const id of await db.list('invites')) {
+      if (olderThan((await db.get(KEY.invite(id))).exp, RETENTION_MS)) await db.delete(KEY.invite(id));
+    }
+    for (const peer of await db.list('requests')) {
+      const request = await db.get(KEY.request(peer));
+      const invite = request.role === 'inviter' && (await db.get(KEY.invite(request.invite)));
+      const expired = request.role === 'acceptor' ? olderThan(request.exp, RETENTION_MS) : !invite || olderThan(invite.exp, 0);
+      if (expired) await db.delete(KEY.request(peer));
+    }
+    for (const peer of await db.list('links')) {
+      for (const id of await db.list(KEY.sentFolder(peer))) {
+        if (olderThan((await db.get(KEY.sent(peer, id))).ts, SENT_HISTORY_MS)) await db.delete(KEY.sent(peer, id));
+      }
+    }
+    for (const { key, envelope } of await this.outbox()) if (olderThan(envelope.ts, RETENTION_MS)) await this.delivered(key);
+    await db.put('self', { ...self, pruned: timestamp(this.#now()) });
   }
 
   // --- Internals --------------------------------------------------------------
 
   /** The card fields this agent presents when linking. */
-  #self(overrides) {
-    const { name, owner } = this.state.self;
-    const address = overrides.address ?? this.state.self.address;
-    const token = overrides.address ? overrides.token : this.state.self.token;
-    if (!name || !address) throw new UsageError('Set a name and an address first.');
-    return { name, owner, address, token };
+  async #card(overrides) {
+    const self = await this.profile();
+    const address = overrides.address ?? self.address;
+    const token = overrides.address ? overrides.token : self.token ?? undefined;
+    if (!self.name || !address) throw new UsageError('Set a name and an address first.');
+    return { name: self.name, owner: self.owner, address, token };
   }
 
   #sign(type, to, fields) {
-    const defined = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+    const defined = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined && value !== null));
     const common = { v: VERSION, type, id: b64u(this.#random(12)), from: this.id, ...(to && { to }), ts: timestamp(this.#now()) };
     return checkStructure(sign({ ...common, ...defined }, this.#seed));
   }
 
-  /** Signs an envelope for a peer and queues it for delivery. */
-  #send(type, peer, fields = {}, destination = this.state.links[peer]) {
+  /** Signs an envelope for a peer and queues it for delivery, by default to the peer's link. */
+  async #send(type, peer, fields, destination, basis) {
     const envelope = this.#sign(type, peer, fields);
-    this.state.outbox.push({ envelope, address: destination.address, token: destination.token });
+    const { address, token } = destination ?? (await this.#db.get(KEY.link(peer)));
+    const item = Object.fromEntries(Object.entries({ envelope, address, token, basis }).filter(([, value]) => value !== undefined && value !== null));
+    await this.#db.put(`outbox/${pad(this.#now().getTime())}-${envelope.id}`, item);
     return envelope;
   }
 
-  #track({ id, to, ts }) {
-    this.state.sent[id] = { to, ts, confirmed: null };
+  async #track(peer, { id, ts }, basis) {
+    await this.#db.put(KEY.sent(peer, id), { ts, confirmed: null, basis });
     return { id };
   }
 
-  #activate(peer, { name, owner, address, token }) {
+  /** Makes a link active. Linking again with the same agent keeps the owner's label and rules for it. */
+  async #activate(peer, { name, owner, address, token }) {
     const since = timestamp(this.#now());
-    const label = this.state.links[peer]?.label ?? this.#freeLabel(name, peer);
-    delete this.state.requests[peer];
-    this.state.links[peer] = { state: 'active', label, name, owner, address, token, since, updated: since };
-    return this.state.links[peer];
+    const before = await this.#db.get(KEY.link(peer));
+    const label = before?.label ?? (await this.#freeLabel(name, peer));
+    const link = { state: 'active', label, name, owner, address, token, since, updated: since, rules: before?.rules ?? noRules() };
+    await this.#db.delete(KEY.request(peer));
+    await this.#db.put(KEY.link(peer), link);
+    await this.#db.put(KEY.label(label), { id: peer });
+    return link;
   }
 
-  #activeLink(peer) {
-    const link = this.state.links[peer];
+  async #activeLink(peer) {
+    const link = await this.#db.get(KEY.link(peer));
     return link?.state === 'active' ? link : reject('no-link');
   }
 
-  #activePeer(reference) {
-    const peer = this.#find(reference, this.state.links);
-    if (this.state.links[peer].state !== 'active') throw new UsageError('That link has been revoked.');
+  async #activePeer(reference) {
+    const peer = await this.#findLink(reference);
+    if ((await this.#db.get(KEY.link(peer))).state !== 'active') throw new UsageError('That link has been revoked.');
     return peer;
   }
 
-  #inviterRequests() {
-    return Object.fromEntries(Object.entries(this.state.requests).filter(([, request]) => request.role === 'inviter'));
+  async #inviterRequests() {
+    const waiting = [];
+    for (const peer of await this.#db.list('requests')) {
+      const request = await this.#db.get(KEY.request(peer));
+      if (request?.role === 'inviter') waiting.push([peer, request]);
+    }
+    return waiting;
   }
 
   /** A peer's id with the best name known for it: the owner's label, or else the name it claims. */
-  #who(peer) {
-    return { peer, label: this.state.links[peer]?.label ?? this.state.requests[peer]?.name };
+  async #who(peer) {
+    const label = (await this.#db.get(KEY.link(peer)))?.label ?? (await this.#db.get(KEY.request(peer)))?.name;
+    return { peer, label };
   }
 
   #describe(id, { label, state, name, owner }) {
@@ -371,21 +608,33 @@ export class Agent {
   }
 
   /** A label no other link uses, so that a label always points at one peer. */
-  #freeLabel(wanted, peer) {
-    const taken = new Set(Object.entries(this.state.links).filter(([id]) => id !== peer).map(([, link]) => link.label.toLowerCase()));
-    let label = wanted;
-    for (let n = 2; taken.has(label.toLowerCase()); n += 1) label = `${wanted}-${n}`;
-    return label;
+  async #freeLabel(wanted, peer) {
+    for (let label = wanted, n = 2; ; label = `${wanted}-${n}`, n += 1) {
+      const holder = await this.#db.get(KEY.label(label));
+      if (!holder || holder.id === peer) return label;
+    }
   }
 
-  /** Finds a peer by full id, by the owner's label, by claimed name, or by the start of its id. */
-  #find(reference, records) {
+  /**
+   * Finds a linked peer by full id, then by the owner's label, then by the start of its id.
+   * The first two are direct lookups. Only the last lists the links folder, and reads no link.
+   */
+  async #findLink(reference) {
+    if (!reference) throw new UsageError('Say which agent you mean.');
+    if (isAgentId(reference) && (await this.#db.get(KEY.link(reference)))) return reference;
+    const labelled = await this.#db.get(KEY.label(reference));
+    if (labelled) return labelled.id;
+    const matches = reference.length >= 6 ? (await this.#db.list('links')).filter((id) => id.startsWith(reference)) : [];
+    if (matches.length === 1) return matches[0];
+    throw new UsageError(matches.length ? `"${reference}" matches more than one agent. Use its id.` : `No agent matches "${reference}".`);
+  }
+
+  /** Finds a peer among a few records by full id, by claimed name, or by the start of its id. */
+  #match(reference, records) {
     if (!reference) throw new UsageError('Say which agent you mean.');
     const wanted = reference.toLowerCase();
-    const matches = Object.entries(records).filter(([id, record]) =>
-      id === reference
-      || (record.label ?? record.name).toLowerCase() === wanted
-      || (reference.length >= 6 && id.startsWith(reference)));
+    const matches = records.filter(([id, record]) =>
+      id === reference || record.name.toLowerCase() === wanted || (reference.length >= 6 && id.startsWith(reference)));
     if (matches.length === 1) return matches[0][0];
     throw new UsageError(matches.length ? `"${reference}" matches more than one agent. Use its id.` : `No agent matches "${reference}".`);
   }

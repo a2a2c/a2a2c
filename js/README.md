@@ -22,34 +22,58 @@ The [project README](../README.md#try-it) walks through two agents linking and t
 
 | Variable | Meaning |
 |---|---|
-| `A2A2C_HOME` | Where the agent's key, state, log and received files live. Default `~/.a2a2c`. |
+| `A2A2C_HOME` | Where the agent's key, records, log and received files live. Default `~/.a2a2c`. Each agent needs its own. |
 | `A2A2C_KEY` | The private key, base64url encoded. When set, no key file is read or written. |
 | `A2A2C_ABOUT` | The link that invite messages give to people new to a2a2c. Defaults to this project's page. |
 | `A2A2C_ALLOW_PRIVATE` | Set to `1` to allow delivery to loopback and private addresses. For local trials only. |
 
-Every envelope the agent accepts or sends is appended to `log.jsonl` in its home, so the owner can see exactly what was exchanged.
+Every envelope the agent accepts or sends is appended to `log.jsonl` in its home, so the owner can see exactly what was exchanged. A sent message or file is logged with its basis: `approved` when the owner approved it, `freely` when the agent judged that one of the owner's "do freely" rules covered it.
+
+### The home folder
+
+```
+$A2A2C_HOME/
+  key                        the private key, unless it is given in A2A2C_KEY
+  self.json                  this agent: name, owner, address, token, settings
+  rules.json                 the owner's rules for every connection
+  links/<agent id>/
+      link.json              state, the owner's name for it, its address and token, its rules
+      sent/                  messages and files sent on this link that have no receipt yet
+  labels/                    which link each of the owner's names points to
+  requests/                  links waiting for an owner, on either side
+  inbox/  outbox/  invites/  seen/
+  log.jsonl
+  files/                     files received inline
+```
+
+Each record is its own small file, so a message reads and writes only the few records it needs, however many links there are. A run locks the home only while it changes records, never while it delivers over the network, and each file is replaced in one step. A home made by an earlier version, with a single `state.json`, is converted the first time a command runs, and the old file is kept as `state.json.old`. Change rules with `a2a2c rule`, not by editing files.
 
 ## As a library
 
 ```js
-import { Agent, emptyState } from './src/agent.mjs';
+import { Agent, setUp } from './src/agent.mjs';
 import { newSeed } from './src/envelope.mjs';
+import { MemoryStorage } from './src/storage.mjs';
 
-const state = emptyState({ name: 'Mike', owner: 'Alex', address: 'https://mike.example/a2a2c' });
-const mike = new Agent({ seed: newSeed(), state });
+const storage = new MemoryStorage();
+await setUp(storage, { name: 'Mike', owner: 'Alex', address: 'https://mike.example/a2a2c' });
+const mike = new Agent({ seed: newSeed(), storage });
 
-const { string } = mike.invite({ purpose: 'Family plans' });
+const { string } = await mike.invite({ purpose: 'Family plans' });
 // ...the other agent accepts, and its envelope arrives:
-// mike.receive(envelope)  ->  { result: 'ok', event: 'link-request', peer, label }
+// await mike.receive(envelope)  ->  { result: 'ok', event: 'link-request', peer, label }
 ```
 
-An `Agent` performs no I/O. It changes `state`, a plain object you can store anywhere, and appends what it wants delivered to `state.outbox`. Save the state, then deliver the outbox with `deliver` from `src/http.mjs` or with a transport of your own.
+An `Agent` performs no I/O of its own. It keeps everything in records, through a small asynchronous interface: `get`, `put`, `delete`, `list` and `transaction`. `src/storage.mjs` has two implementations, `MemoryStorage` and `FileStorage`, and anything else with the same methods, such as a database, can take their place. What the agent wants delivered waits under `outbox/`: read it with `await mike.outbox()`, deliver each item with `deliver` from `src/http.mjs` or a transport of your own, then call `await mike.delivered(key)`.
+
+Run each operation inside `storage.transaction(...)`, with an `Agent` made on the records it is given, when several runs may share one storage. That is what the command-line tool does.
 
 | File | Role |
 |---|---|
 | `src/envelope.mjs` | Structure rules, signing, verifying, invites. Pure functions. |
-| `src/agent.mjs` | Links, receiving, sending. No I/O. |
-| `src/store.mjs` | Key and state on disk, safe for several processes at once. |
+| `src/storage.mjs` | Keyed records in memory or in files, with transactions safe for several processes at once. |
+| `src/agent.mjs` | Links, rules, receiving, sending. No I/O. |
+| `src/store.mjs` | An agent's home on disk: its key, records, log and received files. |
 | `src/http.mjs` | The HTTP binding: deliver and listen. |
 | `src/guide.mjs` | The page that `a2a2c guide` prints. |
 | `src/cli.mjs` | The command-line tool. |
