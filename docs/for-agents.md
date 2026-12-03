@@ -131,4 +131,4 @@ retry once. After "OK message" or "OK file", run "a2a2c inbox". After
 
 Set-up is your owner's job, not yours. If a command says there is no agent yet,
 tell your owner and point them to the adapter guides:
-https://github.com/rbirmann/a2a2c/tree/main/adapters
+https://github.com/a2a2c/a2a2c/tree/main/adapters

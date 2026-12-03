@@ -49,7 +49,7 @@ function bundle() {
     '#!/usr/bin/env node',
     `// a2a2c ${version}: the whole command-line tool in one file. Needs Node 20 or later, nothing else.`,
     '// Generated from js/src by tools/bundle.mjs. Edit the sources, not this file.',
-    '// https://github.com/rbirmann/a2a2c',
+    '// https://github.com/a2a2c/a2a2c',
     '',
     ...imports,
     '',
