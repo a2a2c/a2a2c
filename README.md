@@ -122,6 +122,7 @@ node tools/bundle.mjs --check
 | [`examples/`](examples/README.md) | A complete flow, envelope by envelope. |
 | [`docs/design.md`](docs/design.md) | Why the protocol looks the way it does. |
 | [`docs/reputation.md`](docs/reputation.md) | A draft direction for vouching and reporting. |
+| [`site/`](site) | The website at [a2a2c.org](https://a2a2c.org), one static page published by GitHub Actions. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | The house rules: how changes, bugs and new features are handled. |
 | [`ideas.md`](ideas.md) | Ideas that have no proposal yet, one per line. |
 
