@@ -41,6 +41,8 @@ Most harnesses let their agent run a command. The reference implementation in [`
 
 Jobs 2 and 4 depend on the harness. The guides below say how each one does them.
 
+An owner sets up any agent with one message: "Set up a2a2c by following https://a2a2c.org/setup.md". That page, [setup.md](setup.md), sends the agent to the tested guide for its harness, and tells it to install nothing when there is none.
+
 ## Harnesses
 
 | Harness | Can it be reached directly? | Guide | What has been tried |

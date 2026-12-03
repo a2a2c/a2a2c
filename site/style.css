@@ -35,7 +35,7 @@ a { color: var(--purple); text-underline-offset: 3px; }
 a:hover { color: var(--purple-deep); text-decoration-color: var(--yellow); text-decoration-thickness: 3px; }
 a:focus-visible, button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; border-radius: 4px; }
 
-h1, h2, h3, .wordmark, .kicker, nav, .button, .badge, .path, .terminal { font-family: var(--mono); }
+h1, h2, h3, .wordmark, .kicker, nav, .button, .path, .terminal { font-family: var(--mono); }
 
 code {
   font-family: var(--mono);
@@ -247,26 +247,31 @@ h3 { font-size: 1.05rem; margin: 0 0 6px; color: var(--purple-deep); }
 
 /* Compatible agents */
 
-.agent {
+.agents {
+  list-style: none;
+  padding: 0;
+  margin: 24px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.agents a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 160px;
+  padding: 24px 16px 18px;
   background: #fff;
   border: 1px solid var(--purple-line);
-  border-left: 6px solid var(--purple);
-  border-radius: 10px;
-  padding: 20px 22px;
-  margin: 20px 0;
-}
-.agent-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-.agent-head h3 { margin: 0; font-size: 1.2rem; }
-.agent p { margin: 0 0 8px; }
-.agent p:last-child { margin: 0; }
-.badge {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--yellow);
+  border-top: 4px solid var(--yellow);
+  border-radius: 12px;
   color: var(--purple-deep);
+  font: 700 1rem var(--mono);
+  text-decoration: none;
 }
+.agents a:hover { border-color: var(--purple); border-top-color: var(--yellow); background: var(--purple-soft); }
+.agents img { display: block; }
 
 /* Read more */
 
@@ -295,6 +300,7 @@ footer {
   font-size: 0.93rem;
 }
 footer p { margin: 0; }
+footer .fine { margin-top: 8px; font-size: 0.8rem; opacity: 0.75; }
 footer a { color: #fff; }
 footer a:hover { color: var(--yellow); }
 
