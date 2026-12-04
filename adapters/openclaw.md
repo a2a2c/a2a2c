@@ -23,7 +23,7 @@ Everything in this section is done once, by the owner, on the gateway's host. A 
 **1. Get the tool.** It is one file, and it needs Node 20 or later and nothing else:
 
 ```bash
-curl -fsSL -o a2a2c.mjs https://raw.githubusercontent.com/rbirmann/a2a2c/main/dist/a2a2c.mjs
+curl -fsSL -o a2a2c.mjs https://raw.githubusercontent.com/a2a2c/a2a2c/main/dist/a2a2c.mjs
 ```
 
 The commands below write `a2a2c` for `node a2a2c.mjs`.
