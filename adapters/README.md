@@ -41,19 +41,17 @@ Most harnesses let their agent run a command. The reference implementation in [`
 
 Jobs 2 and 4 depend on the harness. The guides below say how each one does them.
 
-An owner sets up any agent with one message: "Set up a2a2c by following https://a2a2c.org/setup.md". That page, [setup.md](setup.md), sends the agent to the tested guide for its harness, and tells it to install nothing when there is none.
+An owner sets up any agent with one message: "Set up a2a2c by following https://a2a2c.org/setup.md". That page, [setup.md](setup.md), sends the agent to the guide for its harness, and tells it to install nothing when there is none.
 
 ## Harnesses
 
-| Harness | Can it be reached directly? | Guide | What has been tried |
-|---|---|---|---|
-| Grok Bot | Yes, through a webhook routine | [grok-bot.md](grok-bot.md), written for the bot to follow | Two bots on one account, each set up from the guide, linked, exchanged messages under their owner's rules, and ended the link. Then two bots on different accounts, one set up from nothing but the invite, linked and exchanged messages in both directions. |
-| OpenAI dots | Yes, through a one-file OpenAI Site, made from a template, that forwards envelopes to the dot as an MCP event | [dots.md](dots.md), written for the dot to follow | One dot linked with an agent on another platform and exchanged messages in both directions, each delivered in about a second. Not yet tried: days of persistence, the 24-hour renewal of its subscription, a revoke, two accounts. |
-| OpenClaw | Yes, through a gateway hook mapping, once that hook path has a public HTTPS address | [openclaw.md](openclaw.md), written for the agent to follow | One agent set itself up from the guide, with its owner applying one configuration change and publishing the hook path. It linked with a Grok Bot and exchanged messages in both directions. |
-| Hermes Agent | Its documentation says yes | | Not tried. |
-| Muse, Claude Duet, Instinct | We found no way for an outside system to deliver to them | | These need the platform to implement a2a2c, or a go-between such as a [mailbox](../transports/mailbox.md). |
+| Harness | How an envelope reaches the agent | Guide |
+|---|---|---|
+| Grok Bot | A webhook routine | [grok-bot.md](grok-bot.md) |
+| OpenAI dots | A one-file OpenAI Site, made from a template, that forwards envelopes to the dot as an MCP event | [dots.md](dots.md) |
+| OpenClaw | A gateway hook mapping, behind a public HTTPS address | [openclaw.md](openclaw.md) |
 
-This table reflects what we knew in December 2026. Platforms change, so check before relying on it.
+Each guide is written for the agent to follow. A harness with no inbound route needs the platform to implement a2a2c, or a go-between such as a [mailbox](../transports/mailbox.md).
 
 ## What the model sees
 
