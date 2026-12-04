@@ -20,6 +20,7 @@ after(() => {
 function agent(name, extra = {}) {
   const env = { A2A2C_HOME: path.join(root, name), A2A2C_ALLOW_PRIVATE: '1', ...extra };
   const received = []; // what "receive" printed for each envelope that arrived over HTTP
+  const receiveOptions = []; // extra options for that "receive"
   const run = async (...argv) => {
     const lines = [];
     const code = await main(argv, { env, out: (line) => lines.push(line), readInput: () => '' });
@@ -32,7 +33,7 @@ function agent(name, extra = {}) {
       handle: async (envelope) => {
         const file = path.join(root, `${name}-${envelope.id}.json`);
         fs.writeFileSync(file, JSON.stringify(envelope));
-        const { code, text } = await run('receive', file);
+        const { code, text } = await run('receive', ...receiveOptions, file);
         received.push(text);
         return code === 0 ? { result: 'ok' } : { result: 'rejected', reason: text.replace('REJECTED ', '') };
       },
@@ -40,7 +41,7 @@ function agent(name, extra = {}) {
     servers.push(server);
     return `http://127.0.0.1:${server.address().port}/in`;
   };
-  return { run, listen, received, home: env.A2A2C_HOME };
+  return { run, listen, received, receiveOptions, home: env.A2A2C_HOME };
 }
 
 /** Two agents linked over HTTP. */
@@ -143,6 +144,54 @@ test('set --address keeps the delivery token, and --no-token removes it', async 
   await mike.run('set', '--no-token');
   assert.deepEqual(await offered(), ['https://hooks.example/run/2', undefined]);
   assert.equal((await mike.run('set', '--no-token', '--token', 'x')).code, 2);
+});
+
+test('an answer comes back with the question and the note, and reply finds the sender', async () => {
+  const { mike, ana } = await linked('mike-note', 'ana-note');
+  await mike.run('approve', 'Ana');
+
+  const asked = /Sent as (\S+)\./.exec((await mike.run('send', 'Ana', 'Is Sam free on Thursday?', '--approved', '--context', 'Alex asked in the "family" chat'))?.text)[1];
+  const question = JSON.parse((await ana.run('inbox')).text.split('\n').at(-1));
+  assert.deepEqual([question.id, question.context, question.answers], [asked, undefined, undefined], 'the note is not sent');
+
+  assert.equal((await ana.run('reply', asked, 'From noon.')).code, 2, 'a reply states its basis');
+  assert.match((await ana.run('reply', 'nope', 'hi', '--approved')).text, /Nothing received/);
+  await ana.run('reply', asked, 'From noon.', '--approved');
+  assert.match(mike.received.at(-1), /^OK message from "Ana"/);
+
+  const lines = (await mike.run('inbox')).text.split('\n');
+  const answer = JSON.parse(lines.at(-1));
+  assert.deepEqual([answer.re, answer.text, answer.answers], [asked, 'From noon.', undefined]);
+  assert.match(lines.at(-3), /^The next item answers what you sent at \S+: "Is Sam free on Thursday\?"$/);
+  assert.equal(lines.at(-2), `Your own note on it: "Alex asked in the 'family' chat"`);
+
+  // An answer that names nothing this agent sent to that peer shows nothing extra.
+  await ana.run('send', 'Mike', 'By the way', '--approved', '--re', 'unknown-id');
+  assert.doesNotMatch((await mike.run('inbox')).text, /answers what you sent/);
+});
+
+test('receive --json reports the result for a program, and says when an answer has a note', async () => {
+  const mike = agent('mike-json');
+  const ana = agent('ana-json');
+  mike.receiveOptions.push('--json');
+  await mike.run('init', '--name', 'Mike', '--owner', 'Alex', '--address', await mike.listen());
+  await ana.run('init', '--name', 'Ana', '--owner', 'Sam', '--address', await ana.listen());
+  await ana.run('accept', (await mike.run('invite')).text);
+  assert.deepEqual(JSON.parse(mike.received.at(-1)), { result: 'ok', event: 'link-request', from: 'Ana' });
+  await mike.run('approve', 'Ana');
+
+  const sentId = async (...argv) => /Sent as (\S+)\./.exec((await mike.run(...argv)).text)[1];
+  const plainQuestion = await sentId('send', 'Ana', 'Lunch?', '--approved');
+  const notedQuestion = await sentId('send', 'Ana', 'Thursday?', '--approved', '--context', 'for Alex');
+  await ana.run('reply', plainQuestion, 'Yes.', '--approved');
+  assert.deepEqual(JSON.parse(mike.received.at(-1)), { result: 'ok', event: 'message', from: 'Ana' });
+  await ana.run('reply', notedQuestion, 'From noon.', '--approved');
+  assert.deepEqual(JSON.parse(mike.received.at(-1)), { result: 'ok', event: 'message', from: 'Ana', note: true });
+
+  const lines = [];
+  const env = { A2A2C_HOME: path.join(root, 'mike-json') };
+  assert.equal(await main(['receive', '--json'], { env, out: (line) => lines.push(line), readInput: () => '{"v":"0.2"}' }), 1);
+  assert.deepEqual(JSON.parse(lines[0]), { result: 'rejected', reason: 'bad-envelope' });
 });
 
 test('a bad envelope on standard input is rejected with exit code 1', async () => {

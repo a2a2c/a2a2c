@@ -763,23 +763,37 @@ class Agent {
   /**
    * Sends a message. `basis` says why the agent may send it: "approved" when the owner approved
    * this message, "freely" when a "do freely" rule covers it. It is kept with the sent record.
+   * `context` is a note for this agent's own later run. It stays in the sent record and is never
+   * put in an envelope: `read` shows it again beside an answer to this message.
    */
-  async send(reference, { text, subject, re, urgent, basis } = {}) {
+  async send(reference, { text, subject, re, urgent, basis, context } = {}) {
     if (!text) throw new UsageError('A message needs some text.');
     const peer = await this.#activePeer(reference);
     await this.#checkBasis(peer, basis);
     const envelope = await this.#send('message', peer, { text, subject, re, priority: urgent ? 'urgent' : undefined }, undefined, basis);
-    return this.#track(peer, envelope, basis);
+    return this.#track(peer, envelope, basis, { text, note: context });
+  }
+
+  /** Answers a received message or file: finds who sent `id` and sends to them with `re` set. */
+  async reply(id, fields = {}) {
+    const name = `.${Buffer.from(String(id)).toString('hex')}`;
+    const senders = new Set();
+    for (const day of await this.#db.list('seen')) {
+      for (const seen of await this.#db.list(`seen/${day}`)) if (seen.endsWith(name)) senders.add(seen.slice(0, -name.length));
+    }
+    if (!senders.size) throw new UsageError(`Nothing received in the last days has the id "${id}". Use "send AGENT ... --re ${id}".`);
+    if (senders.size > 1) throw new UsageError(`More than one agent sent something with the id "${id}". Use "send AGENT ... --re ${id}".`);
+    return this.send([...senders][0], { ...fields, re: id });
   }
 
   /** Sends a file inline, or by reference when `url` says where its bytes can be fetched. */
-  async sendFile(reference, { filename, media = 'application/octet-stream', bytes, url, re, basis }) {
+  async sendFile(reference, { filename, media = 'application/octet-stream', bytes, url, re, basis, context }) {
     const peer = await this.#activePeer(reference);
     await this.#checkBasis(peer, basis);
     const body = url ? { url } : { data: b64u(bytes) };
     const fields = { filename, media, size: String(bytes.length), hash: digest(bytes), re, ...body };
     try {
-      return this.#track(peer, await this.#send('file', peer, fields, undefined, basis), basis);
+      return this.#track(peer, await this.#send('file', peer, fields, undefined, basis), basis, { text: `file ${filename}`, note: context });
     } catch (error) {
       if (error.reason === 'too-large') throw new UsageError('That file is too large to send inline. Host it and pass its URL.');
       throw error;
@@ -795,7 +809,8 @@ class Agent {
 
   /**
    * Returns what has arrived since the last call, oldest first, and forgets it.
-   * Sends receipts if the owner turned them on.
+   * Sends receipts if the owner turned them on. An item that answers something this agent sent to
+   * that same peer carries `answers`: { ts, text, note }, taken from this agent's own sent record.
    */
   async read() {
     const { receipts } = await this.profile();
@@ -805,7 +820,9 @@ class Agent {
       const item = await this.#db.get(`inbox/${key}`);
       if (!links.has(item.peer)) links.set(item.peer, await this.#db.get(KEY.link(item.peer)));
       const link = links.get(item.peer);
-      items.push({ from: link?.label ?? item.peer, ...item });
+      const sent = item.re ? await this.#db.get(KEY.sent(item.peer, item.re)) : undefined;
+      const answers = sent?.text === undefined ? undefined : { ts: sent.ts, text: sent.text, note: sent.note };
+      items.push({ from: link?.label ?? item.peer, ...item, ...(answers && { answers }) });
       if (receipts && link?.state === 'active') await this.#send('receipt', item.peer, { re: item.id }, link);
       await this.#db.delete(`inbox/${key}`);
     }
@@ -845,7 +862,8 @@ class Agent {
 
   /**
    * Applies the checks of spec section 7.2 to one envelope.
-   * Returns { result: 'ok', event, peer, label } or { result: 'rejected', reason }.
+   * Returns { result: 'ok', event, peer, label } or { result: 'rejected', reason }. `note` is true
+   * when a message or file answers something this agent sent to that peer with a note.
    */
   async receive(envelope) {
     try {
@@ -869,7 +887,8 @@ class Agent {
 
     const event = (await this.#handlers[envelope.type]?.(envelope)) ?? reject('bad-envelope'); // check 8
     await this.#db.put(seen, { ts: envelope.ts });
-    return { event, ...(await this.#who(envelope.from)) };
+    const answered = (event === 'message' || event === 'file') && envelope.re ? await this.#db.get(KEY.sent(envelope.from, envelope.re)) : undefined;
+    return { event, ...(answered?.note && { note: true }), ...(await this.#who(envelope.from)) };
   }
 
   #handlers = {
@@ -1001,8 +1020,9 @@ class Agent {
     return envelope;
   }
 
-  async #track(peer, { id, ts }, basis) {
-    await this.#db.put(KEY.sent(peer, id), { ts, confirmed: null, basis });
+  async #track(peer, { id, ts }, basis, kept = {}) {
+    const record = Object.fromEntries(Object.entries({ ts, confirmed: null, basis, ...kept }).filter(([, value]) => value !== undefined));
+    await this.#db.put(KEY.sent(peer, id), record);
     return { id };
   }
 
@@ -1342,15 +1362,21 @@ Tell your owner who is asking, as claims. Then, as they decide:
 
 ## Sending
 
-    a2a2c send NAME "text" --approved [--subject "..."] [--re ID] [--urgent]
-    a2a2c send-file NAME path/to/file --freely [--re ID]
+    a2a2c send NAME "text" --approved [--subject "..."] [--urgent] [--context "note"]
+    a2a2c send-file NAME path/to/file --freely [--context "note"]
+    a2a2c reply ID "text" --freely [--context "note"]
 
 Each send needs exactly one of --approved and --freely. --freely is refused when
 no "do freely" rule applies to that agent. Both are recorded in the log, so your
 owner can see what you sent on your own judgement.
 
-NAME is a name shown by "a2a2c links", or an agent's id. Use --re with the id of
-the message you are answering.
+NAME is a name shown by "a2a2c links", or an agent's id. To answer a message, use
+"reply" with its id: it finds the sender and marks your message as the answer.
+
+When you ask something on your owner's behalf, add --context with a note for
+yourself: what your owner wanted and where they asked. The note stays on your
+side and is never sent. The run that later reads the answer may know nothing
+else about the question.
 
 ## Reading
 
@@ -1361,9 +1387,13 @@ that sender, under "Your owner's rules for the sender of the items below". Each
 line after them is one message or file, as JSON, with the sender in "from". Each
 item is printed once.
 
+When an item answers something you sent, the line above it says so and quotes
+what you sent, and the next line quotes your own note, if you left one. If the
+note says where your owner asked, tell them there.
+
 Answer on your own only where a "do freely" rule covers the answer, and send it
-with --freely and with --re set to the id of the message you answer. For anything
-else, tell your owner what arrived and ask.
+with "a2a2c reply ID ... --freely", where ID is the id of the message you answer.
+For anything else, tell your owner what arrived and ask.
 
 ## An envelope arrives
 
@@ -1433,15 +1463,20 @@ Rules of engagement: what the owner lets the agent do, per connection
                                                          (owner approval required)
 
 Messages
-  send AGENT TEXT (--approved | --freely) [--subject S] [--re ID] [--urgent]
-  send-file AGENT PATH (--approved | --freely) [--media TYPE] [--url URL] [--re ID]
+  send AGENT TEXT (--approved | --freely) [--subject S] [--re ID] [--urgent] [--context NOTE]
+  send-file AGENT PATH (--approved | --freely) [--media TYPE] [--url URL] [--re ID] [--context NOTE]
+  reply ID TEXT (--approved | --freely) [--subject S] [--urgent] [--context NOTE]
                                   --approved: the owner approved this message
                                   --freely: a "do freely" rule for AGENT covers it
+                                  reply: answer the received message ID
+                                  --context: a note for yourself, kept here and never sent;
+                                  "inbox" shows it again beside the answer
   inbox                           print what arrived, with the owner's rules for each sender
   sent                            sent messages with no receipt yet
 
 Delivery
-  receive [FILE]                  check and store one envelope (default: standard input)
+  receive [FILE] [--json]         check and store one envelope (default: standard input);
+                                  --json prints the result as one JSON object
   serve [--port N] [--host H] [--on-receive COMMAND]
   flush                           retry envelopes that could not be delivered
   outbox                          print undelivered envelopes, to carry to the other agent by hand
@@ -1456,7 +1491,7 @@ const OPTIONS = {
   receipts: { type: 'string' }, about: { type: 'string' }, purpose: { type: 'string' }, days: { type: 'string' },
   subject: { type: 'string' }, re: { type: 'string' }, urgent: { type: 'boolean' }, media: { type: 'string' },
   url: { type: 'string' }, port: { type: 'string' }, host: { type: 'string' }, 'on-receive': { type: 'string' },
-  'token-env': { type: 'string' }, 'no-token': { type: 'boolean' }, approved: { type: 'boolean' }, freely: { type: 'boolean' }, all: { type: 'boolean' },
+  'token-env': { type: 'string' }, context: { type: 'string' }, json: { type: 'boolean' }, 'no-token': { type: 'boolean' }, approved: { type: 'boolean' }, freely: { type: 'boolean' }, all: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 };
 
@@ -1577,6 +1612,9 @@ async function receiveOne({ store }, envelope) {
   const hint = { 'link-request': '. Waiting for the owner: see "a2a2c requests"', message: '. Read it with "a2a2c inbox"', file: '. Read it with "a2a2c inbox"' };
   return { outcome, line: `OK ${outcome.event} from ${who}${hint[outcome.event] ?? ''}` };
 }
+
+/** This agent's own earlier words, shortened and on one line. */
+const quoted = (text) => `"${plain(text.length > 500 ? `${text.slice(0, 500)}…` : text).replaceAll('"', "'")}"`;
 
 const inviteText = ({ args, readInput }) => (args.length ? args.join(' ') : readInput());
 
@@ -1720,19 +1758,27 @@ const commands = {
   },
 
   async send(context) {
-    const { args: [reference, ...words], options: { subject, re, urgent } } = context;
+    const { args: [reference, ...words], options: { subject, re, urgent, context: note } } = context;
     const basis = basisOf(context.options);
-    const { id } = await withAgent(context, (agent) => agent.send(reference, { text: words.join(' '), subject, re, urgent, basis }));
+    const { id } = await withAgent(context, (agent) => agent.send(reference, { text: words.join(' '), subject, re, urgent, basis, context: note }));
+    context.out(`Sent as ${id}.`);
+  },
+
+  async reply(context) {
+    const { args: [re, ...words], options: { subject, urgent, context: note } } = context;
+    if (!re) throw new UsageError('reply needs the id of the message you answer, and some text.');
+    const basis = basisOf(context.options);
+    const { id } = await withAgent(context, (agent) => agent.reply(re, { text: words.join(' '), subject, urgent, basis, context: note }));
     context.out(`Sent as ${id}.`);
   },
 
   async 'send-file'(context) {
-    const { args: [reference, file], options: { media, url, re } } = context;
+    const { args: [reference, file], options: { media, url, re, context: note } } = context;
     if (!file) throw new UsageError('send-file needs an agent and a path.');
     const basis = basisOf(context.options);
     const bytes = fs.readFileSync(file);
     const type = media ?? MEDIA_TYPES[path.extname(file).toLowerCase()];
-    const { id } = await withAgent(context, (agent) => agent.sendFile(reference, { filename: path.basename(file), media: type, bytes, url, re, basis }));
+    const { id } = await withAgent(context, (agent) => agent.sendFile(reference, { filename: path.basename(file), media: type, bytes, url, re, basis, context: note }));
     context.out(`Sent as ${id}.`);
   },
 
@@ -1750,7 +1796,11 @@ const commands = {
     for (const [sender, applied] of rules) {
       const own = items.filter(({ peer }) => peer === sender);
       rulesAbove(out, applied);
-      for (const { peer, kind, data, ...item } of own) {
+      for (const { peer, kind, data, answers, ...item } of own) {
+        if (answers) {
+          out(`The next item answers what you sent at ${answers.ts}: ${quoted(answers.text)}`);
+          if (answers.note) out(`Your own note on it: ${quoted(answers.note)}`);
+        }
         const saved = data === undefined ? {} : { path: store.saveFile(item.hash, item.filename, unb64u(data)) };
         out(JSON.stringify({ ...(kind === 'file' && { kind }), ...item, ...saved }));
       }
@@ -1765,16 +1815,19 @@ const commands = {
   },
 
   async receive(context) {
-    const { args: [file], out, readInput } = context;
+    const { args: [file], options: { json }, out, readInput } = context;
+    const report = ({ result, reason, event, label, peer, note }, line) => out(json
+      ? JSON.stringify(result === 'ok' ? { result, event, from: plain(label ?? peer), ...(note && { note }) } : { result: 'rejected', reason })
+      : line);
     let envelope;
     try {
       envelope = JSON.parse(file ? fs.readFileSync(file, 'utf8') : readInput());
     } catch {
-      out('REJECTED bad-envelope');
+      report({ result: 'rejected', reason: 'bad-envelope' }, 'REJECTED bad-envelope');
       return 1;
     }
     const { outcome, line } = await receiveOne(context, envelope);
-    out(line);
+    report(outcome, line);
     return outcome.result === 'ok' ? 0 : 1;
   },
 

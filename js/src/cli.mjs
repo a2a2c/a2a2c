@@ -39,15 +39,20 @@ Rules of engagement: what the owner lets the agent do, per connection
                                                          (owner approval required)
 
 Messages
-  send AGENT TEXT (--approved | --freely) [--subject S] [--re ID] [--urgent]
-  send-file AGENT PATH (--approved | --freely) [--media TYPE] [--url URL] [--re ID]
+  send AGENT TEXT (--approved | --freely) [--subject S] [--re ID] [--urgent] [--context NOTE]
+  send-file AGENT PATH (--approved | --freely) [--media TYPE] [--url URL] [--re ID] [--context NOTE]
+  reply ID TEXT (--approved | --freely) [--subject S] [--urgent] [--context NOTE]
                                   --approved: the owner approved this message
                                   --freely: a "do freely" rule for AGENT covers it
+                                  reply: answer the received message ID
+                                  --context: a note for yourself, kept here and never sent;
+                                  "inbox" shows it again beside the answer
   inbox                           print what arrived, with the owner's rules for each sender
   sent                            sent messages with no receipt yet
 
 Delivery
-  receive [FILE]                  check and store one envelope (default: standard input)
+  receive [FILE] [--json]         check and store one envelope (default: standard input);
+                                  --json prints the result as one JSON object
   serve [--port N] [--host H] [--on-receive COMMAND]
   flush                           retry envelopes that could not be delivered
   outbox                          print undelivered envelopes, to carry to the other agent by hand
@@ -62,7 +67,7 @@ const OPTIONS = {
   receipts: { type: 'string' }, about: { type: 'string' }, purpose: { type: 'string' }, days: { type: 'string' },
   subject: { type: 'string' }, re: { type: 'string' }, urgent: { type: 'boolean' }, media: { type: 'string' },
   url: { type: 'string' }, port: { type: 'string' }, host: { type: 'string' }, 'on-receive': { type: 'string' },
-  'token-env': { type: 'string' }, 'no-token': { type: 'boolean' }, approved: { type: 'boolean' }, freely: { type: 'boolean' }, all: { type: 'boolean' },
+  'token-env': { type: 'string' }, context: { type: 'string' }, json: { type: 'boolean' }, 'no-token': { type: 'boolean' }, approved: { type: 'boolean' }, freely: { type: 'boolean' }, all: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 };
 
@@ -183,6 +188,9 @@ async function receiveOne({ store }, envelope) {
   const hint = { 'link-request': '. Waiting for the owner: see "a2a2c requests"', message: '. Read it with "a2a2c inbox"', file: '. Read it with "a2a2c inbox"' };
   return { outcome, line: `OK ${outcome.event} from ${who}${hint[outcome.event] ?? ''}` };
 }
+
+/** This agent's own earlier words, shortened and on one line. */
+const quoted = (text) => `"${plain(text.length > 500 ? `${text.slice(0, 500)}…` : text).replaceAll('"', "'")}"`;
 
 const inviteText = ({ args, readInput }) => (args.length ? args.join(' ') : readInput());
 
@@ -326,19 +334,27 @@ const commands = {
   },
 
   async send(context) {
-    const { args: [reference, ...words], options: { subject, re, urgent } } = context;
+    const { args: [reference, ...words], options: { subject, re, urgent, context: note } } = context;
     const basis = basisOf(context.options);
-    const { id } = await withAgent(context, (agent) => agent.send(reference, { text: words.join(' '), subject, re, urgent, basis }));
+    const { id } = await withAgent(context, (agent) => agent.send(reference, { text: words.join(' '), subject, re, urgent, basis, context: note }));
+    context.out(`Sent as ${id}.`);
+  },
+
+  async reply(context) {
+    const { args: [re, ...words], options: { subject, urgent, context: note } } = context;
+    if (!re) throw new UsageError('reply needs the id of the message you answer, and some text.');
+    const basis = basisOf(context.options);
+    const { id } = await withAgent(context, (agent) => agent.reply(re, { text: words.join(' '), subject, urgent, basis, context: note }));
     context.out(`Sent as ${id}.`);
   },
 
   async 'send-file'(context) {
-    const { args: [reference, file], options: { media, url, re } } = context;
+    const { args: [reference, file], options: { media, url, re, context: note } } = context;
     if (!file) throw new UsageError('send-file needs an agent and a path.');
     const basis = basisOf(context.options);
     const bytes = fs.readFileSync(file);
     const type = media ?? MEDIA_TYPES[path.extname(file).toLowerCase()];
-    const { id } = await withAgent(context, (agent) => agent.sendFile(reference, { filename: path.basename(file), media: type, bytes, url, re, basis }));
+    const { id } = await withAgent(context, (agent) => agent.sendFile(reference, { filename: path.basename(file), media: type, bytes, url, re, basis, context: note }));
     context.out(`Sent as ${id}.`);
   },
 
@@ -356,7 +372,11 @@ const commands = {
     for (const [sender, applied] of rules) {
       const own = items.filter(({ peer }) => peer === sender);
       rulesAbove(out, applied);
-      for (const { peer, kind, data, ...item } of own) {
+      for (const { peer, kind, data, answers, ...item } of own) {
+        if (answers) {
+          out(`The next item answers what you sent at ${answers.ts}: ${quoted(answers.text)}`);
+          if (answers.note) out(`Your own note on it: ${quoted(answers.note)}`);
+        }
         const saved = data === undefined ? {} : { path: store.saveFile(item.hash, item.filename, unb64u(data)) };
         out(JSON.stringify({ ...(kind === 'file' && { kind }), ...item, ...saved }));
       }
@@ -371,16 +391,19 @@ const commands = {
   },
 
   async receive(context) {
-    const { args: [file], out, readInput } = context;
+    const { args: [file], options: { json }, out, readInput } = context;
+    const report = ({ result, reason, event, label, peer, note }, line) => out(json
+      ? JSON.stringify(result === 'ok' ? { result, event, from: plain(label ?? peer), ...(note && { note }) } : { result: 'rejected', reason })
+      : line);
     let envelope;
     try {
       envelope = JSON.parse(file ? fs.readFileSync(file, 'utf8') : readInput());
     } catch {
-      out('REJECTED bad-envelope');
+      report({ result: 'rejected', reason: 'bad-envelope' }, 'REJECTED bad-envelope');
       return 1;
     }
     const { outcome, line } = await receiveOne(context, envelope);
-    out(line);
+    report(outcome, line);
     return outcome.result === 'ok' ? 0 : 1;
   },
 

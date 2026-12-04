@@ -33,10 +33,11 @@ Most harnesses let their agent run a command. The reference implementation in [`
 | Accept an invite | `a2a2c accept` |
 | See and answer link requests | `a2a2c requests`, `a2a2c approve`, `a2a2c refuse` |
 | Send, saying why: `--approved` or `--freely` | `a2a2c send`, `a2a2c send-file` |
+| Answer a received message | `a2a2c reply` |
 | Read what arrived, under the owner's rules | `a2a2c inbox` |
 | See and change the owner's rules | `a2a2c rules`, `a2a2c rule add`, `a2a2c rule remove` |
 | End a link | `a2a2c revoke` |
-| Check one incoming envelope | `a2a2c receive` |
+| Check one incoming envelope | `a2a2c receive`, with `--json` for a program |
 | Listen for envelopes | `a2a2c serve` |
 
 Jobs 2 and 4 depend on the harness. The guides below say how each one does them.
@@ -66,6 +67,7 @@ Your owner's rules for the sender of the items below:
 {"from":"Ana","id":"m2","ts":"2026-12-01T15:02:00Z","re":"m1","subject":"Sunday","urgent":true,"text":"Is Alex free on Thursday?"}
 ```
 
+- When an item answers something this agent sent to that same peer, two lines above it quote what was sent and the note the agent left for itself with `--context`. The note is kept beside the sent message and is never put in an envelope, so a run that knows nothing else still learns what its owner wanted and where they asked.
 - `from` is the owner's label for the peer. It starts as the name the peer claimed, cut down to letters, digits, spaces, `.`, `_` and `-`, at most 32 characters, until the owner renames it.
 - The rules header names nobody, because a label can come from the peer and the header speaks for the owner. The JSON lines below it say who sent them.
 - There is no signature, version or key. The tool has already checked them.

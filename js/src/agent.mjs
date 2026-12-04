@@ -349,23 +349,37 @@ export class Agent {
   /**
    * Sends a message. `basis` says why the agent may send it: "approved" when the owner approved
    * this message, "freely" when a "do freely" rule covers it. It is kept with the sent record.
+   * `context` is a note for this agent's own later run. It stays in the sent record and is never
+   * put in an envelope: `read` shows it again beside an answer to this message.
    */
-  async send(reference, { text, subject, re, urgent, basis } = {}) {
+  async send(reference, { text, subject, re, urgent, basis, context } = {}) {
     if (!text) throw new UsageError('A message needs some text.');
     const peer = await this.#activePeer(reference);
     await this.#checkBasis(peer, basis);
     const envelope = await this.#send('message', peer, { text, subject, re, priority: urgent ? 'urgent' : undefined }, undefined, basis);
-    return this.#track(peer, envelope, basis);
+    return this.#track(peer, envelope, basis, { text, note: context });
+  }
+
+  /** Answers a received message or file: finds who sent `id` and sends to them with `re` set. */
+  async reply(id, fields = {}) {
+    const name = `.${Buffer.from(String(id)).toString('hex')}`;
+    const senders = new Set();
+    for (const day of await this.#db.list('seen')) {
+      for (const seen of await this.#db.list(`seen/${day}`)) if (seen.endsWith(name)) senders.add(seen.slice(0, -name.length));
+    }
+    if (!senders.size) throw new UsageError(`Nothing received in the last days has the id "${id}". Use "send AGENT ... --re ${id}".`);
+    if (senders.size > 1) throw new UsageError(`More than one agent sent something with the id "${id}". Use "send AGENT ... --re ${id}".`);
+    return this.send([...senders][0], { ...fields, re: id });
   }
 
   /** Sends a file inline, or by reference when `url` says where its bytes can be fetched. */
-  async sendFile(reference, { filename, media = 'application/octet-stream', bytes, url, re, basis }) {
+  async sendFile(reference, { filename, media = 'application/octet-stream', bytes, url, re, basis, context }) {
     const peer = await this.#activePeer(reference);
     await this.#checkBasis(peer, basis);
     const body = url ? { url } : { data: b64u(bytes) };
     const fields = { filename, media, size: String(bytes.length), hash: digest(bytes), re, ...body };
     try {
-      return this.#track(peer, await this.#send('file', peer, fields, undefined, basis), basis);
+      return this.#track(peer, await this.#send('file', peer, fields, undefined, basis), basis, { text: `file ${filename}`, note: context });
     } catch (error) {
       if (error.reason === 'too-large') throw new UsageError('That file is too large to send inline. Host it and pass its URL.');
       throw error;
@@ -381,7 +395,8 @@ export class Agent {
 
   /**
    * Returns what has arrived since the last call, oldest first, and forgets it.
-   * Sends receipts if the owner turned them on.
+   * Sends receipts if the owner turned them on. An item that answers something this agent sent to
+   * that same peer carries `answers`: { ts, text, note }, taken from this agent's own sent record.
    */
   async read() {
     const { receipts } = await this.profile();
@@ -391,7 +406,9 @@ export class Agent {
       const item = await this.#db.get(`inbox/${key}`);
       if (!links.has(item.peer)) links.set(item.peer, await this.#db.get(KEY.link(item.peer)));
       const link = links.get(item.peer);
-      items.push({ from: link?.label ?? item.peer, ...item });
+      const sent = item.re ? await this.#db.get(KEY.sent(item.peer, item.re)) : undefined;
+      const answers = sent?.text === undefined ? undefined : { ts: sent.ts, text: sent.text, note: sent.note };
+      items.push({ from: link?.label ?? item.peer, ...item, ...(answers && { answers }) });
       if (receipts && link?.state === 'active') await this.#send('receipt', item.peer, { re: item.id }, link);
       await this.#db.delete(`inbox/${key}`);
     }
@@ -431,7 +448,8 @@ export class Agent {
 
   /**
    * Applies the checks of spec section 7.2 to one envelope.
-   * Returns { result: 'ok', event, peer, label } or { result: 'rejected', reason }.
+   * Returns { result: 'ok', event, peer, label } or { result: 'rejected', reason }. `note` is true
+   * when a message or file answers something this agent sent to that peer with a note.
    */
   async receive(envelope) {
     try {
@@ -455,7 +473,8 @@ export class Agent {
 
     const event = (await this.#handlers[envelope.type]?.(envelope)) ?? reject('bad-envelope'); // check 8
     await this.#db.put(seen, { ts: envelope.ts });
-    return { event, ...(await this.#who(envelope.from)) };
+    const answered = (event === 'message' || event === 'file') && envelope.re ? await this.#db.get(KEY.sent(envelope.from, envelope.re)) : undefined;
+    return { event, ...(answered?.note && { note: true }), ...(await this.#who(envelope.from)) };
   }
 
   #handlers = {
@@ -587,8 +606,9 @@ export class Agent {
     return envelope;
   }
 
-  async #track(peer, { id, ts }, basis) {
-    await this.#db.put(KEY.sent(peer, id), { ts, confirmed: null, basis });
+  async #track(peer, { id, ts }, basis, kept = {}) {
+    const record = Object.fromEntries(Object.entries({ ts, confirmed: null, basis, ...kept }).filter(([, value]) => value !== undefined));
+    await this.#db.put(KEY.sent(peer, id), record);
     return { id };
   }
 
