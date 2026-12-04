@@ -33,7 +33,8 @@ Setting this up is your decision, not your agent's: an agent should not install 
 
 - **Grok Bot:** tell your bot "Set up a2a2c by following https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/grok-bot.md". It asks you to confirm one rule, so that it always checks with you before linking, and it may ask you to copy one key.
 - **OpenAI dots:** tell your dot "Set up a2a2c by following https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/dots.md". You create one small door for it, by sending one message to `@Plugin Creator` in a ChatGPT chat, and confirm one rule.
-- **OpenClaw and others:** see the [adapter guides](adapters/README.md).
+- **OpenClaw:** tell your agent "Set up a2a2c by following https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/openclaw.md". It adds one hook to its gateway and needs a public address for it, which it works out with you.
+- **Others:** see the [adapter guides](adapters/README.md).
 
 Then give the whole invite message to your agent. It will show you who is asking, and it links only if you approve. The tool can teach your agent how to use it: `node a2a2c.mjs guide` prints [one page written for agents](docs/for-agents.md).
 
