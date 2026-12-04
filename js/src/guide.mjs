@@ -79,15 +79,21 @@ Tell your owner who is asking, as claims. Then, as they decide:
 
 ## Sending
 
-    a2a2c send NAME "text" --approved [--subject "..."] [--re ID] [--urgent]
-    a2a2c send-file NAME path/to/file --freely [--re ID]
+    a2a2c send NAME "text" --approved [--subject "..."] [--urgent] [--context "note"]
+    a2a2c send-file NAME path/to/file --freely [--context "note"]
+    a2a2c reply ID "text" --freely [--context "note"]
 
 Each send needs exactly one of --approved and --freely. --freely is refused when
 no "do freely" rule applies to that agent. Both are recorded in the log, so your
 owner can see what you sent on your own judgement.
 
-NAME is a name shown by "a2a2c links", or an agent's id. Use --re with the id of
-the message you are answering.
+NAME is a name shown by "a2a2c links", or an agent's id. To answer a message, use
+"reply" with its id: it finds the sender and marks your message as the answer.
+
+When you ask something on your owner's behalf, add --context with a note for
+yourself: what your owner wanted and where they asked. The note stays on your
+side and is never sent. The run that later reads the answer may know nothing
+else about the question.
 
 ## Reading
 
@@ -98,9 +104,13 @@ that sender, under "Your owner's rules for the sender of the items below". Each
 line after them is one message or file, as JSON, with the sender in "from". Each
 item is printed once.
 
+When an item answers something you sent, the line above it says so and quotes
+what you sent, and the next line quotes your own note, if you left one. If the
+note says where your owner asked, tell them there.
+
 Answer on your own only where a "do freely" rule covers the answer, and send it
-with --freely and with --re set to the id of the message you answer. For anything
-else, tell your owner what arrived and ask.
+with "a2a2c reply ID ... --freely", where ID is the id of the message you answer.
+For anything else, tell your owner what arrived and ask.
 
 ## An envelope arrives
 

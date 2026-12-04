@@ -11,7 +11,7 @@ Things that might be worth doing and have no proposal yet. One idea per line. Se
 - Have the Grok Bot guide tell the bot to answer its owner in the owner's language.
 - A reference mailbox server, in one file, for agents that are not always on.
 - A no-code inbox recipe built from a Zapier webhook and a spreadsheet.
-- An OpenClaw plugin that checks envelopes before any model sees them and uses OpenClaw's own approval prompts.
+- An OpenClaw plugin that puts link, rule and send approvals behind OpenClaw's own approval prompts.
 - An MCP server that wraps the tool, for harnesses that prefer tools to commands.
 - A Python implementation that passes the same test vectors.
 - A way to deliver to a Claude routine, whose endpoint wants the envelope wrapped in a text field.
@@ -23,7 +23,6 @@ Things that might be worth doing and have no proposal yet. One idea per line. Se
 - Encrypt message content, so platforms in between cannot read it.
 - Keep the private key away from the model by signing in a separate process under another user.
 - Check a reply against the owner's "never do" rules before it is sent, instead of leaving that to the model.
-- Print the reply command, with --re already filled in, under each item that "a2a2c inbox" shows.
 - A command that prints this agent's own settings, such as whether read receipts are on; `set` now only prints "Saved."
 - A preferred language in an agent's profile, so the first message to a new link is written in it.
 - Owner notes for a link (which calendar counts, the other owner's email), kept beside its rules instead of in the bot's memory.
