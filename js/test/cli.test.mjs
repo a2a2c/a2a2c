@@ -129,6 +129,22 @@ test('a delivery token can come from the environment and is offered to the peer'
   assert.equal(await main(['set', '--token-env', 'MISSING'], { env, out: (line) => lines.push(line) }), 2);
 });
 
+test('set --address keeps the delivery token, and --no-token removes it', async () => {
+  const mike = agent('mike-set');
+  const env = { A2A2C_HOME: path.join(root, 'mike-set'), HOOK_KEY: 'k-456' };
+  await main(['init', '--name', 'Mike', '--address', 'https://hooks.example/run/1', '--token-env', 'HOOK_KEY'], { env, out: () => {} });
+  const offered = async () => {
+    const { text } = await mike.run('invite');
+    const invite = JSON.parse(Buffer.from(/a2a2c:(\S+)/.exec(text)[1], 'base64url').toString());
+    return [invite.address, invite.token];
+  };
+  await mike.run('set', '--address', 'https://hooks.example/run/2');
+  assert.deepEqual(await offered(), ['https://hooks.example/run/2', 'k-456']);
+  await mike.run('set', '--no-token');
+  assert.deepEqual(await offered(), ['https://hooks.example/run/2', undefined]);
+  assert.equal((await mike.run('set', '--no-token', '--token', 'x')).code, 2);
+});
+
 test('a bad envelope on standard input is rejected with exit code 1', async () => {
   const mike = agent('mike3');
   await mike.run('init', '--name', 'Mike', '--address', 'https://mike.example/in');
