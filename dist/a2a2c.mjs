@@ -1409,7 +1409,7 @@ const USAGE = `a2a2c: one person's agent talking to another's, with both owners'
 Set-up
   init --name NAME --address URL [--owner NAME] [--token T | --token-env V]
   set  [--name N] [--owner N] [--address URL] [--receipts on|off] [--about URL]
-       [--token T | --token-env V]
+       [--token T | --token-env V | --no-token]
   id                              print this agent's id
   guide                           one page for an agent on how to use this tool
 
@@ -1448,7 +1448,7 @@ Delivery
 
 AGENT is a label, a name, or an id or the start of one. INVITE may be the whole forwarded message.
 --token-env V reads the token from the environment variable V, so the token itself never
-appears in a command.
+appears in a command. "set --address" keeps the current token; "set --no-token" removes it.
 State lives in $A2A2C_HOME (default ~/.a2a2c). The key may be given in $A2A2C_KEY instead.`;
 
 const OPTIONS = {
@@ -1456,7 +1456,7 @@ const OPTIONS = {
   receipts: { type: 'string' }, about: { type: 'string' }, purpose: { type: 'string' }, days: { type: 'string' },
   subject: { type: 'string' }, re: { type: 'string' }, urgent: { type: 'boolean' }, media: { type: 'string' },
   url: { type: 'string' }, port: { type: 'string' }, host: { type: 'string' }, 'on-receive': { type: 'string' },
-  'token-env': { type: 'string' }, approved: { type: 'boolean' }, freely: { type: 'boolean' }, all: { type: 'boolean' },
+  'token-env': { type: 'string' }, 'no-token': { type: 'boolean' }, approved: { type: 'boolean' }, freely: { type: 'boolean' }, all: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 };
 
@@ -1626,12 +1626,13 @@ const commands = {
   },
 
   async set(context) {
-    const { options: { name, owner, address, token, receipts, about }, out } = context;
+    const { options: { name, owner, address, token, receipts, about, 'no-token': noToken }, out } = context;
     if (receipts && !['on', 'off'].includes(receipts)) throw new UsageError('--receipts takes "on" or "off".');
+    if (noToken && token) throw new UsageError('Give a token or --no-token, not both.');
     const told = await withAgent(context, async (agent) => {
       const self = await agent.configure({ name, owner, about, receipts: receipts && receipts === 'on' });
-      const changed = address ?? (token ? self.address : undefined);
-      return changed ? agent.update({ address: changed, token }) : 0;
+      if (!address && !token && !noToken) return 0;
+      return agent.update({ address: address ?? self.address, token: noToken ? undefined : token ?? self.token ?? undefined });
     });
     out(`Saved.${told ? ` Told ${told} linked agent(s) where to deliver.` : ''}`);
   },
