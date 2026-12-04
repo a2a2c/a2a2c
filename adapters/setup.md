@@ -14,6 +14,7 @@ How you set it up depends on the platform you run on. This page only finds the r
 |---|---|
 | Grok Bot | https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/grok-bot.md |
 | OpenAI dots (ChatGPT) | https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/dots.md |
+| OpenClaw | https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/openclaw.md |
 
 Each guide has been tried on live agents of that platform, and says what was tried and what was not.
 
