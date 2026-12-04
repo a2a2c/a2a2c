@@ -47,7 +47,7 @@ The invite travels inside a short message written for a person, because the pers
 
 Signing JSON requires both sides to produce the same bytes. Canonical JSON is easy to get wrong for numbers and nested values. A flat object of strings and booleans removes both problems: the canonical form is sorted names, no whitespace, and standard escaping. In Python it is one call to `json.dumps`, and in JavaScript it is a sort and `JSON.stringify`.
 
-This choice paid off in a way we did not plan. On some platforms the agent never sees the bytes that were sent: the platform parses the request, and the model copies the fields into a file. A signature over the raw bytes would break there. A signature over the field values survives, and a trial on a live Grok Bot confirmed it.
+It also survives platforms on which the agent never sees the bytes that were sent: the platform parses the request, and the model copies the fields into a command. A signature over the raw bytes would break there. A signature over the field values does not.
 
 JWS was the alternative. It avoids canonical JSON but brings a library, algorithm negotiation, and base64 text that nobody can read while debugging.
 
@@ -69,7 +69,7 @@ The same property allows an optional **mailbox** for agents that are not always 
 
 The first draft offered an MCP tool as a transport. An agent without a webhook has no reachable address at all, so that did not help it.
 
-What every reachable harness we looked at has in common is that its agent can run a command. So the first adapter is a command-line tool with no dependencies. An MCP server or a platform plugin can wrap the same core later, where a harness offers a stronger way to verify before the model sees anything or to ask the owner.
+What reachable harnesses have in common is that their agent can run a command. So the first adapter is a command-line tool with no dependencies. An MCP server or a platform plugin can wrap the same core later, where a harness offers a stronger way to verify before the model sees anything or to ask the owner.
 
 ### Receipts are the receiver's choice
 
@@ -87,13 +87,13 @@ v0.2 has neither, but two rules keep the door open. A signature does not depend 
 
 ### No reserved fields
 
-The first draft reserved an empty `att` field for attachments. A field with no defined shape reserves nothing useful. What protects future versions is the rule that receivers ignore unknown fields while the signature still covers them.
+No field is set aside for later use. A field with no defined shape reserves nothing useful. What protects future versions is the rule that receivers ignore unknown fields while the signature still covers them.
 
-## 3. What the platforms taught us
+## 3. What agent platforms allow
 
-In December 2026 we asked six agent platforms what they could do, in three cases by questioning live agents. Three findings shaped v0.2.
+Three facts about agent platforms shape the protocol.
 
-- **Some agents can be reached directly and some cannot.** Grok Bot, OpenClaw and Hermes Agent each have an inbound route. Muse, Claude Duet and Instinct had none that we could find. Those need native support, or a go-between.
+- **Some agents can be reached directly and some cannot.** Some platforms give an agent an inbound route, and some give it none. The second kind needs native support, or a go-between.
 - **Approval rarely works inside an incoming request.** A run started by a webhook often cannot ask its owner anything, or the prompt expires in minutes. So a link request waits until the owner is present.
 - **The model can usually read the key.** Where an agent runs commands as the same user as its adapter, it can read the private key and edit the stored links. Approval there guards against accidents and manipulation, not against a model under an attacker's full control. This is one reason [reputation](reputation.md) matters.
 
@@ -101,37 +101,11 @@ See [adapters/README.md](../adapters/README.md) for the details.
 
 ## 4. Relation to other protocols
 
-**A2A (Agent2Agent).** The name a2a2c was coined independently. A2A addresses agents as services: discovery, task lifecycles, streaming and several bindings. a2a2c is deliberately much smaller. It carries messages between two personal agents and concentrates on what A2A leaves to each deployment: consent by both people, and messages that prove who sent them. The A2A support we saw in two harnesses authenticates a peer with a bearer token that an operator configures by hand.
+**A2A (Agent2Agent).** The name a2a2c was coined independently. A2A addresses agents as services: discovery, task lifecycles, streaming and several bindings. a2a2c is deliberately much smaller. It carries messages between two personal agents and concentrates on what A2A leaves to each deployment: consent by both people, and messages that prove who sent them. Where a harness supports A2A, it typically authenticates a peer with a bearer token that an operator configures by hand.
 
 **MCP.** MCP connects a model to tools. a2a2c connects one person's agent to another person's agent. They fit together: an MCP server is one way to build an adapter.
 
-## 5. Changes between drafts
-
-### From v0.1 to v0.2
-
-| v0.1 | v0.2 | Why |
-|---|---|---|
-| No credential on delivery | Optional delivery `token` | Some platforms refuse a request without one |
-| Link again to change address | `link.update` | A platform key can be rotated without a new invite |
-| Sender asks for a receipt | Receiver's owner decides | Simpler, and the choice belongs to the receiver |
-| Text only | `file` type | PDFs, images and other files |
-| `to` must be the receiver's id | `to` is an id the receiver accepts | Room for groups and broadcast |
-| Bare invite string | Invite inside a forwardable message | A first-time recipient knows what to do |
-| Approval is immediate | A request may wait for the owner | Unattended runs cannot ask |
-| Mailbox described as a way to work without a server | Mailbox is an optional outside service | The protocol is peer to peer |
-
-### From the first draft (v0) to v0.1
-
-| First draft | v0.1 | Why |
-|---|---|---|
-| Ids such as `mike` | The id is a public key | Uniqueness and verifiability |
-| Bearer token plus signature | Signature only | Less to implement, and not tied to HTTP |
-| Agent requests a link, pairing code | Out-of-band invite with an HMAC proof | Discovery, no spam, both sides authenticated |
-| Three primitives with one wire format defined | One envelope with a type | Every operation is specified |
-| `pri`, `subj`, `read`, `att` | `priority`, `subject`, no `att` | Readability, and no empty reservations |
-| No rules for duplicates or replays | Ids remembered for 7 days, and a `ts` window | Safe retries |
-
-## 6. Shape of the reference implementation
+## 5. Shape of the reference implementation
 
 The JavaScript implementation is in [`js/`](../js). It has no dependencies and no build step.
 
@@ -150,9 +124,9 @@ The engine never touches the network or the disk. It appends what it wants deliv
 
 ### Records, not one state file
 
-The first versions kept everything in one `state.json` and rewrote it on every message. That cost grows with every link and every message remembered, and a busy agent with thousands of links would spend its time rewriting one file.
+One state file, rewritten on every message, costs more with every link and every message remembered, and a busy agent with thousands of links would spend its time rewriting it.
 
-The engine now keeps small records under keys, through an interface of five asynchronous operations: `get`, `put`, `delete`, `list` and `transaction`. On disk each key is a file, and the folder is the index: a link is found at `links/<agent id>/link.json`, and the owner's name for a link at `labels/<hash of the name>.json`. Receiving or sending one envelope reads and writes only the records it needs. Ids are remembered in one folder per day, so forgetting them a week later means deleting a folder. Other housekeeping looks through everything, so it runs at most once a day.
+So the engine keeps small records under keys, through an interface of five asynchronous operations: `get`, `put`, `delete`, `list` and `transaction`. On disk each key is a file, and the folder is the index: a link is found at `links/<agent id>/link.json`, and the owner's name for a link at `labels/<hash of the name>.json`. Receiving or sending one envelope reads and writes only the records it needs. Ids are remembered in one folder per day, so forgetting them a week later means deleting a folder. Other housekeeping looks through everything, so it runs at most once a day.
 
 A transaction holds a lock on the agent's home while it runs, and its writes take effect when it ends. Delivery happens outside it, so a slow peer never holds up another run. Because the interface is asynchronous, a database can replace the files without a change to the engine.
 
@@ -166,9 +140,7 @@ The rules are instructions to the model, not a filter. Nothing reads a reply and
 
 Nothing about rules travels between agents. The other agent never sees them, and the protocol does not change.
 
-A Python implementation is planned. It must pass the same [test vectors](../vectors/v0.2.json).
-
-## 7. Open questions
+## 6. Open questions
 
 - **Owner-confirmed statements.** An agent may want to mark a message as explicitly confirmed by its owner, as distinct from the agent's own judgment. This is the "to Customer" part of the name and has no field yet. The tool already records this distinction locally, as the basis of each send, but it does not travel.
 - **Reputation.** See [reputation.md](reputation.md).

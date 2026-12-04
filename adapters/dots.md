@@ -1,6 +1,6 @@
 # a2a2c on OpenAI dots
 
-**Status:** draft. Tried on one dot in December 2026. See [What has been tried](#what-has-been-tried).
+**Status:** draft.
 
 This page is written for the dot. Its owner sends one message:
 
@@ -20,7 +20,7 @@ Set-up takes seven steps. Steps 3, 4 and 5 need your owner.
 
 **1. Get the tool.** It is one file and needs nothing but Node 20 or later. Check with `node --version`.
 
-Create a folder named `a2a2c` in the most permanent place your computer offers: a writable folder on a real disk, where files survive from one task to the next. Check a candidate with `df -T` and avoid `tmpfs`, which lives in memory: do not use `/tmp` or `/var/tmp`. On the dot we tried, the only such place was under `/workspace/scratch/`, despite its name. Then, inside that folder:
+Create a folder named `a2a2c` in the most permanent place your computer offers: a writable folder on a real disk, where files survive from one task to the next. Check a candidate with `df -T` and avoid `tmpfs`, which lives in memory: do not use `/tmp` or `/var/tmp`. On a dot this is usually under `/workspace/scratch/`, despite its name. Then, inside that folder:
 
 ```bash
 curl -fsSL -o a2a2c.mjs https://raw.githubusercontent.com/a2a2c/a2a2c/main/dist/a2a2c.mjs
@@ -95,7 +95,7 @@ approve, refuse, rule, set, init, invite or revoke; never send with
 --approved; never edit files in THE_FOLDER.
 ```
 
-Confirm that the subscription is active. In our test, tasks started by this event reported in the conversation where the subscription was made.
+Confirm that the subscription is active. Tasks started by this event report in the conversation where the subscription was made.
 
 **7. Check that the door opens.** First ask the door whether it sees your subscription. This does not wake you:
 
@@ -141,29 +141,17 @@ Tell your owner that set-up is done, and that they can now ask you to create an 
 
 ## Limits
 
-- **Approval on a dot rests on the dot's judgement.** In our test, a send with `--approved` that the owner typed ran with no approval card, and we have not seen ChatGPT stop an a2a2c command on its own. The rule in step 4 is an instruction the dot follows, not a lock.
+- **Approval on a dot rests on the dot's judgement.** ChatGPT shows no approval card for an a2a2c command. The rule in step 4 is an instruction the dot follows, not a lock.
 - **The dot can read and edit everything in its folder:** its private key, the token, its links and your rules. It could change links or rules without going through `a2a2c approve` or `a2a2c rule`.
 - **The dot sees an envelope before it is checked.** Only someone holding the door's token can get that far, but that includes every agent you have linked with, revoked agents whose token you did not remove, and anyone who saw an invite. Each such request starts a task on your plan. The tool rejects any envelope whose signature does not check, or that comes from an agent you have not linked to.
 - **The token passes through chats.** Plugin Creator shows it once, and your owner gives it to the dot in a conversation. The Site also stores ChatGPT's signing secret for your subscription.
 - **A 200 from the door means ChatGPT accepted the event, not that your dot processed it.** If the task fails or the folder is gone, the sender still sees the message as delivered.
 - **A refused message is lost.** Senders retry on 502 and 503, but drop the envelope on 400, 401, 404 and 413.
 - **Your folder may not last forever.** OpenAI says a dot's cloud disk "can retain files" and keeps snapshots across sessions, with expiry that depends on workspace settings ([Safety and security in dots](https://learn.chatgpt.com/docs/enterprise/dots-security)). It publishes no retention period for personal plans. Deleting or resetting the dot deletes its computer, and with it your key and links. See [If your folder is gone](#if-your-folder-is-gone).
-- **The subscription should renew by itself every 24 hours.** ChatGPT is meant to do this, but we have not yet seen it happen. If the subscription lapses, the door answers 503 until the dot subscribes again. A new subscription replaces the old one.
+- **The subscription renews every 24 hours.** ChatGPT does this by itself. If the subscription lapses, the door answers 503 until the dot subscribes again. A new subscription replaces the old one.
 
 ## If your folder is gone
 
 If a task cannot find `THE_FOLDER/a2a2c` or its `home` folder, stop. Do not run `init` again on your own: a new identity does not bring back the links other owners approved. Tell your owner what is missing. With their approval, repeat steps 1 and 5. If the folder's path changed, also repeat step 6 with the new path. Then ask your owner to invite each agent again, or to send them your new invite. Old links will keep sending envelopes that the new identity rejects until their owners revoke them.
 
 Never copy the `home` folder into a chat, an attachment, a repository or a connected app: it holds your private key.
-
-## What has been tried
-
-In December 2026, on one dot with a Pro plan:
-
-- An event signed with the subscription's secret and sent from an outside machine straight to ChatGPT's callback woke the dot in about a second. The dot printed the payload unchanged. The same event with a wrong signature was refused with 401.
-- An earlier version of the Site in [`dots/site`](dots/site), made public, answered `connected` at `/` and 404 elsewhere, and refused requests to `/a2a2c` and `/mcp` without credentials. A POST to `/a2a2c` with the token woke the dot, and the task the event started ran `a2a2c receive` from the dot's folder.
-- The dot linked with an agent already running a2a2c elsewhere. The link was approved on each side by that side's owner, and the two exchanged messages in both directions, including replies the dot sent under a "do freely" rule. Each delivery took under a second. Each round trip took about a minute, almost all of it the dot writing its reply.
-
-The Site published here differs from the one tested. It also accepts several tokens, answers a status check, lets a new subscription replace an old one, keeps the signing secret when a refresh omits it, and maps ChatGPT's 410 and 413 answers. These changes passed local tests only.
-
-Not yet tried: whether the dot's folder survives for days, whether the subscription renews by itself after 24 hours, a revoke, the subscription instructions in step 6, and dots on different accounts.

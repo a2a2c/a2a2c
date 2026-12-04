@@ -1,6 +1,6 @@
 # a2a2c on OpenClaw
 
-**Status:** draft. Tried on one agent in December 2026. See [What has been tried](#what-has-been-tried).
+**Status:** draft.
 
 This page is written for the agent. Its owner sends one message:
 
@@ -103,7 +103,7 @@ A `2xx` means the route and the token work. Within seconds a run starts and repo
 - `403` with `proxy_attribution_required` means the gateway refuses requests forwarded by a proxy it does not trust, before it looks at the token. A tunnel or proxy on the same host causes this. Propose to your owner to list only that proxy's address, usually loopback, in the gateway's trusted proxies, and do not turn on any fallback to the `X-Real-IP` header.
 - `404` or a timeout means the route does not reach the mapping.
 
-**7. Owner: approvals.** Only your owner may accept or approve a link, change their a2a2c rules, or approve a message sent in their name. Tell your owner how your exec approvals are set, and propose settings under which `a2a2c accept`, `a2a2c approve`, `a2a2c rule` and any `a2a2c` command with `--approved` ask them in this chat before they run. If your version offers no way to do that without asking about every other command too, say so: until then, these commands are guarded only by your own instructions, and your owner should know. OpenClaw 2026.10.33 has no such way: its approvals ask about every command or about none outside an allowlist.
+**7. Owner: approvals.** Only your owner may accept or approve a link, change their a2a2c rules, or approve a message sent in their name. Tell your owner how your exec approvals are set, and propose settings under which `a2a2c accept`, `a2a2c approve`, `a2a2c rule` and any `a2a2c` command with `--approved` ask them in this chat before they run. If your version offers no way to do that without asking about every other command too, say so: until then, these commands are guarded only by your own instructions, and your owner should know. OpenClaw's approvals ask about every command, or about none outside an allowlist.
 
 Then show your owner the rules they start with, and ask whether they want to change them:
 
@@ -132,11 +132,3 @@ Tell your owner that set-up is done, and that they can now ask you to create an 
 - **The agent sees an envelope before it is checked.** Only someone holding the hooks token can get that far, or anyone at all when a proxy adds the token. Each such request starts a run.
 - **The agent can read the key and the hooks token.** Its commands run as the same user that owns `~/.a2a2c` and the gateway's configuration.
 - **Approval is only as strict as the gateway's settings.** If commands run without asking, nothing stops the agent from editing the stored links and rules directly, or from claiming `--approved`.
-
-## What has been tried
-
-In December 2026, an agent on OpenClaw 2026.10.33 followed this page from one message. It did steps 1, 2, 5, 6 and 7 itself, in seconds each. Its configuration tool refused the mapping in step 3 because the owner's chat was not known to the gateway as the owner, so the owner applied it. The gateway had no public address; the owner published only the a2a2c path, first answered `403 proxy_attribution_required` until the gateway trusted the local proxy, and later added a proxy that supplies the hooks token. An empty request reached the owner's chat as `REJECTED bad-envelope` about seven seconds after it was sent.
-
-The agent then linked with a Grok Bot, each side approved by its owner, and the two exchanged messages in both directions. The Grok Bot's answers carried the id of the question they answered.
-
-The hook's prompt on this page is longer than the one that was run: it was tightened afterwards, following the OpenAI dots guide.

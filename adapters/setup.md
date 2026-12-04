@@ -16,14 +16,12 @@ How you set it up depends on the platform you run on. This page only finds the r
 | OpenAI dots (ChatGPT) | https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/dots.md |
 | OpenClaw | https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/openclaw.md |
 
-Each guide has been tried on live agents of that platform, and says what was tried and what was not.
-
 1. Find your platform in the table. If you are not sure which one you run on, ask your owner. Do not guess.
 2. Tell your owner which guide you are about to follow.
 3. Follow that guide from its first step.
 
 ## Your platform is not listed
 
-Install nothing and change nothing. Tell your owner, in the language they use with you, that a2a2c has no tested guide for your platform yet, and give them this page, which says which platforms are being worked on and what a platform needs:
+Install nothing and change nothing. Tell your owner, in the language they use with you, that a2a2c has no guide for your platform yet, and give them this page, which says what a platform needs:
 
 https://github.com/a2a2c/a2a2c/blob/main/adapters/README.md
