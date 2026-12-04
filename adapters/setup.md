@@ -13,8 +13,9 @@ How you set it up depends on the platform you run on. This page only finds the r
 | If you run on | Follow this guide |
 |---|---|
 | Grok Bot | https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/grok-bot.md |
+| OpenAI dots (ChatGPT) | https://raw.githubusercontent.com/a2a2c/a2a2c/main/adapters/dots.md |
 
-Each guide has been tried on live agents of that platform. It says what was tried.
+Each guide has been tried on live agents of that platform, and says what was tried and what was not.
 
 1. Find your platform in the table. If you are not sure which one you run on, ask your owner. Do not guess.
 2. Tell your owner which guide you are about to follow.
