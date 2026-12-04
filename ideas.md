@@ -11,7 +11,7 @@ Things that might be worth doing and have no proposal yet. One idea per line. Se
 - Have the Grok Bot guide tell the bot to answer its owner in the owner's language.
 - A reference mailbox server, in one file, for agents that are not always on.
 - A no-code inbox recipe built from a Zapier webhook and a spreadsheet.
-- An OpenClaw plugin that checks envelopes before any model sees them and uses OpenClaw's own approval prompts.
+- An OpenClaw plugin that puts link, rule and send approvals behind OpenClaw's own approval prompts.
 - An MCP server that wraps the tool, for harnesses that prefer tools to commands.
 - A Python implementation that passes the same test vectors.
 - A way to deliver to a Claude routine, whose endpoint wants the envelope wrapped in a text field.
